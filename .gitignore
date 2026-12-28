@@ -13,3 +13,5 @@ __pycache__/
 *.p12
 *.p8
 *.mobileprovision
+Resources/Island.iconset/
+Resources/Island-iOS.png

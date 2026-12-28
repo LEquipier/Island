@@ -1,4 +1,3 @@
-#if canImport(IslandIntegrations)
 import SwiftUI
 import IslandCore
 import IslandIntegrations
@@ -40,20 +39,12 @@ private enum ExtensionType: String, Identifiable, CaseIterable {
         case .jump: return tr("自定义跳转规则", "Custom jump rules")
         }
     }
-    var symbol: String {
+    var tile: (icon: String, color: Color) {
         switch self {
-        case .agent: return "terminal.fill"
-        case .script: return "curlybraces"
-        case .usage: return "chart.bar"
-        case .jump: return "arrow.up.right.square"
-        }
-    }
-    var tint: Color {
-        switch self {
-        case .agent: return .cyan
-        case .script: return .indigo
-        case .usage: return .orange
-        case .jump: return .teal
+        case .agent: return ("terminal.fill", .cyan)
+        case .script: return ("curlybraces", .indigo)
+        case .usage: return ("chart.bar", .orange)
+        case .jump: return ("arrow.up.right.square", .teal)
         }
     }
     var summary: String {
@@ -63,14 +54,6 @@ private enum ExtensionType: String, Identifiable, CaseIterable {
             return tr("清洗提示词，修改标题、项目名和跳转参数。", "Clean prompts and provide titles, project names and jump variables.")
         case .usage: return tr("连接 New API，或推送自定义余额和额度。", "Link a New API relay or send balances from a local script.")
         case .jump: return tr("通过 URL scheme 回到对应的会话或标签页。", "Open sessions and tabs with a custom URL scheme.")
-        }
-    }
-    var docsFile: String {
-        switch self {
-        case .agent: return "custom-agents"
-        case .script: return "custom-scripts"
-        case .usage: return "custom-usage-sources"
-        case .jump: return "custom-jump-rules"
         }
     }
     var prompt: String {
@@ -147,7 +130,7 @@ struct ExtensionSettings: View {
                         open(kind)
                     } label: {
                         HStack(spacing: 12) {
-                            IconTile(icon: kind.symbol, tint: kind.tint, size: 24)
+                            IconTile(icon: kind.tile.icon, tint: kind.tile.color, size: 24)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(kind.title).fontWeight(.medium)
                                 Text(kind.summary).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -259,4 +242,3 @@ private struct ScriptSettings: View {
         }
     }
 }
-#endif

@@ -218,7 +218,6 @@ struct BarkMessage {
     private(set) var quiet = false
     private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
     private static let activityEvents: [CGEventType] = [.mouseMoved, .keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel, .flagsChanged]
-    var bannerAccess: UNAuthorizationStatus = .notDetermined
 
     func start() {
         guard stopped else { return }

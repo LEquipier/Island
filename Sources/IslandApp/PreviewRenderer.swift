@@ -1,9 +1,7 @@
 import IslandCore
 import SwiftUI
 
-#if canImport(IslandUsage)
 import IslandUsage
-#endif
 
 /// Render the shipping views into an offscreen window. No desktop capture or live data.
 @MainActor enum PreviewRenderer {
@@ -60,11 +58,9 @@ import IslandUsage
                     desiredWidth: model.settings.width)
                 model.settings.showModel = !localized
                 model.settings.showBranch = false
-                #if canImport(IslandUsage)
                 let preview = UsageCenter.preview()
                 model.header = { AnyView(UsageHeader(center: preview, compact: $0)) }
                 if scene == .usage { model.dashboard = { AnyView(UsageDashboard(center: preview)) } }
-                #endif
                 scene.seed(model, localized: localized)
                 var height = CGFloat(0)
                 model.geometryChanged = { height = $0 }

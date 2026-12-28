@@ -66,23 +66,27 @@ with tempfile.TemporaryDirectory(dir=dest, prefix=".distribution.") as temporary
         run("/usr/bin/hdiutil", "verify", dmg)
         publish(dmg)
     source = work / f"Island-{version}-Source.zip"
-    approved = ["Package.swift","README.md","LICENSE","install.sh",".gitignore",".swift-format",
-                "Sources","Tests","Resources","Remote","Scripts","Docs","iPhone"]
+    # In a checkout, never ship untracked files. Also support builds from a source ZIP.
+    patterns = [
+        "Package.swift", "README.md", "LICENSE", "install.sh", ".gitignore", ".swift-format",
+        "Sources/**/*.swift", "Tests/**/*.swift", "Tests/RemoteIntegration/check.py",
+        "Remote/*.go", "Remote/go.mod", "Scripts/*.swift", "Scripts/*.sh", "Scripts/*.py",
+        "Resources/Info.plist", "Resources/Island.icns", "Resources/Fonts/*.otf", "Resources/Fonts/OFL.txt",
+        "Docs/*.md", "Docs/Previews/**/*.png", "iPhone/build.sh", "iPhone/IslandPhone/*.swift",
+        "iPhone/IslandPhone.xcodeproj/project.pbxproj", "iPhone/*.xcodeproj/xcshareddata/xcschemes/*.xcscheme",
+        "iPhone/IslandPhone/Assets.xcassets/**/Contents.json", "iPhone/IslandPhone/Assets.xcassets/*/Icon.png",
+    ]
+    files = {file.relative_to(repo) for pattern in patterns for file in repo.glob(pattern)}
+    if (repo / ".git").exists():
+        files.intersection_update(map(Path, subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")))
     with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=7) as z:
-        for part in approved:
-            root = repo / part
-            for f in sorted(root.rglob("*")) if root.is_dir() else [root]:
-                rel = f.relative_to(repo)
-                if not f.is_file() or f.is_symlink() or f.name == ".DS_Store":
-                    continue
-                if any(name in rel.parts for name in ("xcuserdata","__pycache__",".swiftpm",".git","DerivedData")):
-                    continue
-                if f.suffix in {".xcuserstate",".pyc",".p12",".mobileprovision",".p8",".log"}:
-                    continue
-                if not f.suffix.lower() in {".icns",".png",".otf"}:
-                    body=f.read_bytes()
-                    assert (str(Path.home())+"/").encode() not in body and (b"@"+b"gmail.com") not in body, rel
-                z.write(f, "Island/"+rel.as_posix())
+        for f in sorted(files):
+            if f.resolve() != repo / f or not f.is_file():
+                raise ValueError(f"Invalid source path: {f}")
+            body = f.read_bytes()
+            if (str(Path.home()) + "/").encode() in body or b"@gmail.com" in body:
+                raise ValueError(f"Personal data in {f}")
+            z.write(f, "Island/" + f.as_posix())
     with zipfile.ZipFile(source) as z:
         assert z.testzip() is None
         assert "Island/Sources/IslandApp/IslandEntry.swift" in z.namelist()

@@ -1,33 +1,11 @@
 import ApplicationServices
 import IslandCore
+import IslandUsage
 import ServiceManagement
 import SwiftUI
 
-struct SettingsGroup<Content: View>: View {
-    let title: String
-    var footnote: String = ""
-    @ViewBuilder let content: () -> Content
-    init(_ title: String, _ footnote: String = "", @ViewBuilder content: @escaping () -> Content) {
-        self.title = title
-        self.footnote = footnote
-        self.content = content
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            if !title.isEmpty { Text(title).font(.system(size: 13, weight: .semibold)).padding(.leading, 10) }
-            VStack(alignment: .leading, spacing: 0) { content() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .background(.primary.opacity(0.038), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.022)))
-            if !footnote.isEmpty {
-                Text(footnote).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(
-                    horizontal: false, vertical: true
-                ).padding(.horizontal, 2)
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
+typealias SettingsGroup = UsageGroup
+
 struct PreferenceRow<Content: View>: View {
     let title: String
     var subtitle: String = ""
@@ -86,20 +64,23 @@ struct RangeRow: View {
         }
     }
 }
-extension SettingsPage {
-    var tileColor: Color {
+private extension SettingsPage {
+    var presentation: (title: String, icon: String, tint: Color) {
         switch self {
-        case .general: return .gray
-        case .integrations: return .cyan
-        case .display, .extensions, .filters: return .indigo
-        case .notifications: return .red
-        case .sound: return .green
-        case .usage: return .pink
-        case .shortcuts: return .purple
-        case .ssh, .status: return .teal
-        case .labs: return .orange
-        case .companion: return Color(red: 0.91, green: 0.51, blue: 0.37)
-        case .about: return .blue
+        case .general: return (tr("通用", "General"), "gearshape.fill", .gray)
+        case .display: return (tr("显示", "Display"), "textformat.size", .indigo)
+        case .integrations: return (tr("集成", "Integrations"), "puzzlepiece.extension.fill", .cyan)
+        case .usage: return (tr("用量", "Usage"), "gauge.with.dots.needle.67percent", .pink)
+        case .notifications: return (tr("通知", "Notifications"), "bell.badge.fill", .red)
+        case .sound: return (tr("声音", "Sounds"), "speaker.wave.2.fill", .green)
+        case .shortcuts: return (tr("快捷键", "Shortcuts"), "keyboard.fill", .purple)
+        case .filters: return (tr("会话过滤", "Filters"), "line.3.horizontal.decrease", .indigo)
+        case .extensions: return (tr("扩展", "Extensions"), "square.grid.2x2.fill", .indigo)
+        case .ssh: return (tr("SSH 远程", "SSH Remote"), "network", .teal)
+        case .companion: return ("iPhone", "iphone", Color(red: 0.91, green: 0.51, blue: 0.37))
+        case .labs: return (tr("实验室", "Labs"), "flask.fill", .orange)
+        case .status: return (tr("本机状态", "Local status"), "wallet.pass.fill", .teal)
+        case .about: return (tr("关于", "About"), "info.circle.fill", .blue)
         }
     }
 }
@@ -149,8 +130,9 @@ struct SettingsRoot: View {
                                 model.selectedPage = page
                             } label: {
                                 HStack(spacing: 10) {
-                                    IconTile(icon: page.icon, tint: page.tileColor)
-                                    Text(page.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                                    let item = page.presentation
+                                    IconTile(icon: item.icon, tint: item.tint)
+                                    Text(item.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
                                     if page == .companion {
                                         Text("Beta").font(.system(size: 9, weight: .medium)).padding(.horizontal, 4)
                                             .padding(.vertical, 2)
@@ -201,8 +183,9 @@ struct SettingsRoot: View {
                             Image(systemName: "chevron.left")
                         }.buttonStyle(.plain)
                     }
-                    IconTile(icon: model.selectedPage.icon, tint: model.selectedPage.tileColor, size: 20)
-                    Text(model.selectedPage.title).font(.system(size: 16, weight: .semibold))
+                    let item = model.selectedPage.presentation
+                    IconTile(icon: item.icon, tint: item.tint, size: 20)
+                    Text(item.title).font(.system(size: 16, weight: .semibold))
                     Spacer()
                 }.frame(height: 52)
                 ScrollView {

@@ -144,32 +144,18 @@ struct UsageAlertBook: Codable {
 
 enum SoundEvent: String, CaseIterable, Codable, Sendable {
     case sessionStart, taskAcknowledge, taskComplete, taskError, inputRequired, idleReminder, resourceLimit, userSpam, usageWarning, usageReset
-    var title: String {
+    var labels: (title: String, detail: String) {
         switch self {
-        case .sessionStart: return uText("会话开始", "Session start")
-        case .taskAcknowledge: return uText("任务确认", "Task sent")
-        case .taskComplete: return uText("任务完成", "Task complete")
-        case .taskError: return uText("任务错误", "Task error")
-        case .inputRequired: return uText("需要审批", "Input required")
-        case .idleReminder: return uText("闲置提醒", "Waiting for input")
-        case .resourceLimit: return uText("上下文限制", "Context limit")
-        case .userSpam: return uText("连续提交检测", "Repeated prompts")
-        case .usageWarning: return uText("额度即将用完", "Usage warning")
-        case .usageReset: return uText("额度已刷新", "Usage reset")
-        }
-    }
-    var detail: String {
-        switch self {
-        case .sessionStart: return uText("开始新的 Agent 会话", "A new agent session starts")
-        case .taskAcknowledge: return uText("你发送了一条消息", "You send a message")
-        case .taskComplete: return uText("AI 完成了本轮回复", "The agent finishes a reply")
-        case .taskError: return uText("回合失败或 API 错误", "Turn failure or API error")
-        case .inputRequired: return uText("等待权限审批或回答问题", "Approval or an answer is needed")
-        case .idleReminder: return uText("AI 在等待你的输入", "The agent waits for input")
-        case .resourceLimit: return uText("上下文窗口即将占满", "Context is almost full")
-        case .userSpam: return uText("10 秒内发送了至少 3 条消息", "Three or more prompts in ten seconds")
-        case .usageWarning: return uText("订阅额度接近上限", "Approaching a quota")
-        case .usageReset: return uText("窗口已重置，额度恢复", "A quota window resets")
+        case .sessionStart: return (uText("会话开始", "Session start"), uText("开始新的 Agent 会话", "A new agent session starts"))
+        case .taskAcknowledge: return (uText("任务确认", "Task sent"), uText("你发送了一条消息", "You send a message"))
+        case .taskComplete: return (uText("任务完成", "Task complete"), uText("AI 完成了本轮回复", "The agent finishes a reply"))
+        case .taskError: return (uText("任务错误", "Task error"), uText("回合失败或 API 错误", "Turn failure or API error"))
+        case .inputRequired: return (uText("需要审批", "Input required"), uText("等待权限审批或回答问题", "Approval or an answer is needed"))
+        case .idleReminder: return (uText("闲置提醒", "Waiting for input"), uText("AI 在等待你的输入", "The agent waits for input"))
+        case .resourceLimit: return (uText("上下文限制", "Context limit"), uText("上下文窗口即将占满", "Context is almost full"))
+        case .userSpam: return (uText("连续提交检测", "Repeated prompts"), uText("10 秒内发送了至少 3 条消息", "Three or more prompts in ten seconds"))
+        case .usageWarning: return (uText("额度即将用完", "Usage warning"), uText("订阅额度接近上限", "Approaching a quota"))
+        case .usageReset: return (uText("额度已刷新", "Usage reset"), uText("窗口已重置，额度恢复", "A quota window resets"))
         }
     }
     var cesp: String {

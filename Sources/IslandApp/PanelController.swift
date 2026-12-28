@@ -41,7 +41,6 @@ extension NSScreen {
     private var compactFrame = CGRect.zero
     private var hoverBounds = CGRect.zero
     private var disarmed = false
-    private var screen: NSScreen?
     private var displayFullscreen = false
     private var spaceSettled: DispatchWorkItem?
     private var sessionLocked = false
@@ -217,32 +216,36 @@ extension NSScreen {
         panel.orderOut(nil)
         panel.contentView = nil
     }
-    private func targetDisplay() -> NSScreen? {
-        let all = NSScreen.screens
-        if model.settings.screen == "focus" {
-            if let app = NSWorkspace.shared.frontmostApplication,
-                let windows = CGWindowListCopyWindowInfo(
-                    [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-                let item = windows.first(where: {
-                    $0[kCGWindowOwnerPID as String] as? Int == Int(app.processIdentifier)
-                        && ($0[kCGWindowLayer as String] as? Int) == 0
-                }),
-                let bounds = item[kCGWindowBounds as String] as? [String: CGFloat],
-                let x = bounds["X"], let y = bounds["Y"], let w = bounds["Width"], let h = bounds["Height"]
-            {
-                let centre = NSPoint(x: x + w * 0.5, y: (all.first?.frame.maxY ?? 0) - y - h * 0.5)
-                if let display = all.first(where: { $0.frame.contains(centre) }) { return display }
-            }
-            return all.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
-        }
-        return all.first(where: { $0.islandDisplayID == model.settings.screen }) ?? all.first
+    private typealias WindowInfo = [String: Any]
+
+    private static func bounds(_ window: WindowInfo) -> CGRect? {
+        guard let rect = window[kCGWindowBounds as String] as? [String: Any] else { return nil }
+        return CGRect(dictionaryRepresentation: rect as CFDictionary)
     }
+
+    private func targetDisplay(_ screens: [NSScreen], windows: [WindowInfo], activePID: pid_t?) -> NSScreen? {
+        let target = model.settings.screen
+        guard target == "focus" else { return screens.first { $0.islandDisplayID == target } ?? screens.first }
+        if let activePID, let front = windows.first(where: { $0[kCGWindowOwnerPID as String] as? pid_t == activePID }),
+           let bounds = Self.bounds(front) {
+            let centre = NSPoint(x: bounds.midX, y: (screens.first?.frame.maxY ?? 0) - bounds.midY)
+            if let display = screens.first(where: { $0.frame.contains(centre) }) { return display }
+        }
+        return screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+    }
+
     func updatePlacement() {
-        guard let display = targetDisplay() else { return }
-        screen = display
-        let names = NSScreen.screens.map { ($0.islandDisplayID, $0.localizedName) }
-        if model.displayNames.map(\.0) != names.map(\.0) { model.displayNames = names }
         let s = model.settings
+        let screens = NSScreen.screens
+        // Resolve focus and full screen from the same WindowServer snapshot.
+        let needsWindows = s.hideFullScreen || s.screen == "focus"
+        let activePID = needsWindows ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
+        let info = needsWindows ? CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [WindowInfo] : nil
+        let windows = info?.filter { $0[kCGWindowLayer as String] as? Int == 0 } ?? []
+        guard let display = targetDisplay(screens, windows: windows, activePID: activePID) else { return }
+        let names = screens.map { ($0.islandDisplayID, $0.localizedName) }
+        if model.displayNames.map(\.0) != names.map(\.0) { model.displayNames = names }
         let floats = display.cutout > 0 && !s.dynamicFusion
         let g = NotchGeometry(
             screenWidth: display.frame.width, screenHeight: display.frame.height,
@@ -264,7 +267,7 @@ extension NSScreen {
         if !transitioning { presented = model.mode.expanded ? 1 : 0 }
         resizeWindow(expanded: model.mode.expanded || transitioning)
         updateHitBounds()
-        displayFullscreen = s.hideFullScreen && Self.isFullscreen(display)
+        displayFullscreen = s.hideFullScreen && Self.isFullscreen(display, windows: windows, activePID: activePID)
         updateVisibility()
         keys.sync()
         hitTest(NSEvent.mouseLocation)
@@ -281,25 +284,19 @@ extension NSScreen {
         if safeTop > 0, abs(gap - safeTop) < 2, window.maxY >= frame.maxY { return true }
         return nativeFullscreen && menuHeight > 0 && abs(gap - menuHeight) < 2
     }
-    static func isFullscreen(_ display: NSScreen) -> Bool {
-        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] else { return false }
+    private static func isFullscreen(_ display: NSScreen, windows: [WindowInfo], activePID: pid_t?) -> Bool {
         var frame = display.frame
         frame.origin.y = (NSScreen.screens.first?.frame.maxY ?? frame.maxY) - frame.maxY
         let safeTop = display.safeAreaInsets.top
         let menuHeight = display.frame.maxY - display.visibleFrame.maxY
         let native = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
-        let activePID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         // A full-screen Space can stay visible on this display while another
         // display has keyboard focus. Only match windows on the panel's screen.
-        return info.contains { item in
-            guard item[kCGWindowLayer as String] as? Int == 0,
-                let pid = item[kCGWindowOwnerPID as String] as? Int32, pid != getpid(),
-                (item[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0,
-                let rect = item[kCGWindowBounds as String] as? [String: CGFloat],
-                let w = rect["Width"], let h = rect["Height"], let x = rect["X"], let y = rect["Y"]
+        return windows.contains { item in
+            guard let pid = item[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
+                  (item[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0, let rect = bounds(item)
             else { return false }
-            return coversDisplay(CGRect(x: x, y: y, width: w, height: h), frame: frame, safeTop: safeTop,
+            return coversDisplay(rect, frame: frame, safeTop: safeTop,
                                  menuHeight: menuHeight, nativeFullscreen: native && pid == activePID)
         }
     }

@@ -127,10 +127,11 @@ public struct SoundSettingsView: View {
     private func categories(_ title: String, _ cases: [SoundEvent]) -> some View {
         UsageGroup(title) {
             ForEach(cases, id: \.self) { event in
+                let labels = event.labels
                 if cases.first != event { Divider() }
                 HStack(spacing: 6) {
-                    Text(event.title).font(.system(size: 12.5, weight: .medium))
-                    Image(systemName: "info.circle.fill").font(.system(size: 11.5)).foregroundStyle(.secondary.opacity(0.6)).help(event.detail)
+                    Text(labels.title).font(.system(size: 12.5, weight: .medium))
+                    Image(systemName: "info.circle.fill").font(.system(size: 11.5)).foregroundStyle(.secondary.opacity(0.6)).help(labels.detail)
                     Spacer(minLength: 4)
                     HStack(spacing: 10) {
                         Menu {
@@ -163,7 +164,7 @@ public struct SoundSettingsView: View {
                         } label: { Image(systemName: selectedEvent == event ? "speaker.wave.2.circle.fill" : "play.circle.fill").font(.system(size: 16)).frame(width: 18, height: 18) }
                         .buttonStyle(.plain).foregroundStyle(.secondary)
                         .disabled(center.preferences.eventSounds[event.rawValue] == "off" || center.isPreview)
-                        .help(uText("试听", "Preview")).accessibilityLabel(uText("试听", "Preview") + " " + event.title)
+                        .help(uText("试听", "Preview")).accessibilityLabel(uText("试听", "Preview") + " " + labels.title)
                     }
                 }.frame(minHeight: 44)
             }

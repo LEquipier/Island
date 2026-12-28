@@ -84,7 +84,6 @@ import SwiftUI
             bringForward(demoWindow)
         }
     }
-    #if canImport(IslandCompanion)
     func previewFile(_ ref: String, event: IslandEvent) {
         if !model.pinsPanel { model.collapse() }
         let view = ArtifactPreview(event: event, ref: ref) { [weak self] in
@@ -101,7 +100,6 @@ import SwiftUI
             bringForward(win)
         }
     }
-    #endif
     func followUp(_ event: IslandEvent, send: @escaping (String) async throws -> String, cancel: @escaping () -> Void) {
         if let present = followUps[event.key] {
             bringForward(present)

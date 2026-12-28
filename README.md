@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="Resources/Island.iconset/icon_128x128@2x.png" width="104" alt="Island 像素图标">
+  <img src="Docs/Previews/icon.png" width="104" alt="Island 像素图标">
   <h1>Island</h1>
   <p><strong>在 Mac 屏幕顶部，看到哪个 AI 还在工作，哪个正在等你。</strong></p>
   <p>A native macOS dashboard for AI coding sessions, approvals and usage.</p>

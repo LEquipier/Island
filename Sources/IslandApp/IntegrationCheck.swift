@@ -1,4 +1,3 @@
-#if canImport(IslandIntegrations)
 import IslandCore
 import IslandIntegrations
 import Foundation
@@ -24,4 +23,3 @@ struct IntegrationSnapshot: Sendable {
         }
     }
 }
-#endif

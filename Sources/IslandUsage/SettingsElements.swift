@@ -1,16 +1,16 @@
 import SwiftUI
 import AppKit
 
-struct UsageGroup<Content: View>: View {
+package struct UsageGroup<Content: View>: View {
     let title: String
     var note: String
     @ViewBuilder var content: () -> Content
-    init(_ title: String, _ note: String = "", @ViewBuilder content: @escaping () -> Content) {
+    package init(_ title: String, _ note: String = "", @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.note = note
         self.content = content
     }
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             if !title.isEmpty {
                 Text(title).font(.system(size: 13, weight: .semibold)).padding(.leading, 10)

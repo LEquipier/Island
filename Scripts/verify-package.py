@@ -17,7 +17,8 @@ contents = application / "Contents"
 executable = contents / "MacOS/Island"
 helper = contents / "Helpers/island"
 capsule = contents / "Resources/Remote"
-assert plistlib.loads((contents / "Info.plist").read_bytes())["CFBundleIdentifier"] == "org.islandapp.mac"
+info = plistlib.loads((contents / "Info.plist").read_bytes())
+assert info["CFBundleIdentifier"] == "org.islandapp.mac"
 
 subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", application],check=True)
 for item in (executable, helper):
@@ -48,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix="island-",dir="/tmp") as directory:
                 raise RuntimeError("The packaged app did not create its private socket.")
             time.sleep(0.025)
         assert exe.read_bytes()==helper.read_bytes()
-        assert "island" in cli(["--version"]).lower()
+        assert cli(["--version"]) == "island " + info["CFBundleShortVersionString"]
         session = {"session_id":"test-package","cwd":"/tmp","hook_event_name":"UserPromptSubmit","prompt":"Test package"}
         assert json.loads(cli(["--source","claude","--validate"],session))["ok"]
         assert json.loads(cli(["--source","claude"],session))=={}

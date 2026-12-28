@@ -188,44 +188,6 @@ enum SettingsPage: String, Identifiable, CaseIterable {
     case general, integrations, notifications, display, sound, usage, shortcuts, ssh, extensions, labs, companion,
         status, about, filters
     var id: Self { self }
-    var title: String {
-        switch self {
-        case .general: return tr("通用", "General")
-        case .display: return tr("显示", "Display")
-
-        case .integrations: return tr("集成", "Integrations")
-        case .usage: return tr("用量", "Usage")
-        case .notifications: return tr("通知", "Notifications")
-        case .sound: return tr("声音", "Sounds")
-        case .shortcuts: return tr("快捷键", "Shortcuts")
-        case .filters: return tr("会话过滤", "Filters")
-        case .extensions: return tr("扩展", "Extensions")
-        case .ssh: return tr("SSH 远程", "SSH Remote")
-        case .companion: return "iPhone"
-        case .labs: return tr("实验室", "Labs")
-        case .status: return tr("本机状态", "Local status")
-        case .about: return tr("关于", "About")
-        }
-    }
-    var icon: String {
-        switch self {
-        case .general: return "gearshape.fill"
-        case .display: return "textformat.size"
-
-        case .integrations: return "puzzlepiece.extension.fill"
-        case .usage: return "gauge.with.dots.needle.67percent"
-        case .notifications: return "bell.badge.fill"
-        case .sound: return "speaker.wave.2.fill"
-        case .shortcuts: return "keyboard.fill"
-        case .filters: return "line.3.horizontal.decrease"
-        case .extensions: return "square.grid.2x2.fill"
-        case .ssh: return "network"
-        case .companion: return "iphone"
-        case .labs: return "flask.fill"
-        case .status: return "wallet.pass.fill"
-        case .about: return "info.circle.fill"
-        }
-    }
 }
 
 enum PanelAction: String, CaseIterable {

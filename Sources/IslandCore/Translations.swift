@@ -105,8 +105,6 @@ enum IslandTranslations {
         return nil
     }
 
-    static var fixedCount: Int { catalog.fixed.count }
-    static var templateCount: Int { catalog.templates.count }
 
 
     private static let rows = #"""

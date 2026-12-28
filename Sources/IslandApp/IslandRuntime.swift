@@ -1,4 +1,3 @@
-#if canImport(IslandIntegrations)
 import SwiftUI
 import AppKit
 import Combine
@@ -696,4 +695,3 @@ struct RuntimeConfiguration {
                 "IslandBridgeCLI")
     }
 }
-#endif

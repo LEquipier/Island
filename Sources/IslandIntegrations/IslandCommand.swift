@@ -23,7 +23,7 @@ public enum IslandCommand {
             return Result(help + "\n")
         }
         if arguments.first == "hooks" { return configure(arguments,paths:paths,helperURL:helperURL) }
-        if arguments == ["--version"] { return Result("island 1.2.3\n") }
+        if arguments == ["--version"] { return Result("island 1.2.4\n") }
         let validate = arguments.contains("--validate") || arguments.first == "validate"
         func value(_ flag: String) -> String? {
             guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1),

@@ -23,16 +23,10 @@ import SwiftUI
                 try PreviewRenderer.render(
                     dir, scenes: scenes, localized: !en, scale: scale, wallpaper: argv.contains("--wallpaper"))
                 if argv.contains("--settings") {
-                    let s = IslandModel(preview: true)
-                    #if canImport(IslandIntegrations)
                     let runtime = IslandRuntime(.init(preview: true))
                     let capture = runtime.model
                     runtime.syncUsage()
-                    #else
-                    let capture = s
-                    #endif
-                    let pages = SettingsPage.allCases
-                    for page in pages {
+                    for page in SettingsPage.allCases {
                         capture.selectedPage = page
                         let view = SettingsRoot(model: capture).environment(
                             \.colorScheme, argv.contains("--light") ? .light : .dark)
@@ -41,12 +35,10 @@ import SwiftUI
                             at: dir.appendingPathComponent("settings-\(page.rawValue).png"), scale: scale)
                     }
                     try PreviewRenderer.save(
-                        TourView(model: s, finish: {}).environment(\.colorScheme, .dark),
+                        TourView(model: IslandModel(preview: true), finish: {}).environment(\.colorScheme, .dark),
                         size: .init(width: 440, height: 643), at: dir.appendingPathComponent("welcome.png"),
                         scale: scale)
-                    #if canImport(IslandIntegrations)
                     withExtendedLifetime(runtime) {}
-                    #endif
                 }
             } catch {
                 fputs("\(error)\n", stderr)
@@ -54,7 +46,6 @@ import SwiftUI
             }
             exit(0)
         }
-        #if canImport(IslandIntegrations)
         let smoke = argv.contains("--probe")
         if smoke
             && (ProcessInfo.processInfo.environment["ISLAND_HOME"]?.hasPrefix("/") != true
@@ -73,6 +64,5 @@ import SwiftUI
         }
         app.delegate = runtime
         withExtendedLifetime(runtime) { app.run() }
-        #endif
     }
 }

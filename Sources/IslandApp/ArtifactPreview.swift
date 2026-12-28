@@ -1,4 +1,3 @@
-#if canImport(IslandCompanion)
 import SwiftUI
 import IslandCompanion
 import IslandCore
@@ -88,4 +87,3 @@ struct ArtifactPreview: View {
             }
     }
 }
-#endif
