@@ -40,6 +40,7 @@ struct SessionRecord {
     mutating func newTurn(_ id: String, at time: Date?) {
         if turnID != id || id.isEmpty || !event.phase.active {
             meter.start(time)
+            event.metadata["turnStartedAt"] = time.map { String($0.timeIntervalSince1970) }
             event.message = ""
             event.command = ""
             event.tool = ""

@@ -270,3 +270,25 @@ final class SessionMetricsTests: XCTestCase {
         XCTAssertEqual(event.phase,.completed)
     }
 }
+
+extension SessionMetricsTests {
+    func testCompletedLogSnapshotIncludesDurationOnlyForTheCurrentTurn() throws {
+        let fx = try MonitorFixture()
+        let t = fx.milliseconds
+        let file = try fx.codexFile("duration")
+        let rows: [Object] = [
+            ["timestamp":t-300_000,"type":"event_msg","payload":["type":"task_started","turn_id":"old"]],
+            ["timestamp":t-175_000,"type":"event_msg","payload":["type":"task_complete","last_agent_message":"Previous"]],
+            ["timestamp":t-65_000,"type":"event_msg","payload":["type":"task_started","turn_id":"new"]],
+            ["timestamp":t-62_000,"type":"event_msg","payload":["type":"user_message","message":"Test"]],
+            ["timestamp":t,"type":"event_msg","payload":["type":"task_complete","last_agent_message":"Done"]]
+        ]
+        try fx.lines(rows).write(to:file)
+        var scanner = fx.scanner()
+        let event = try XCTUnwrap(scanner.poll().first)
+        var board = SessionBoard()
+        board.ingest(event)
+        let raw = try XCTUnwrap(board.visible.first?.current.metadata["turnElapsed"])
+        XCTAssertEqual(try XCTUnwrap(Double(raw)), 65, accuracy: 0.01)
+    }
+}

@@ -19,9 +19,11 @@ enum KeyTarget: Hashable {
 @MainActor final class IslandModel: ObservableObject {
     let defaults: UserDefaults
     let coordinator: SessionCoordinator
+    private(set) var settingsRevision: UInt64 = 0
     @Published var settings: IslandSettings {
         didSet {
             if oldValue != settings {
+                settingsRevision &+= 1
                 if !snapshot && !isDemo { settings.save(in: defaults) }
                 if oldValue.enabled != settings.enabled || oldValue.showIsland != settings.showIsland
                     || oldValue.nativeClaude != settings.nativeClaude || oldValue.codexPolicy != settings.codexPolicy
@@ -37,6 +39,8 @@ enum KeyTarget: Hashable {
                 {
                     applyFilters()
                 }
+                if oldValue.unreadSeconds != settings.unreadSeconds || oldValue.readSeconds != settings.readSeconds
+                    || oldValue.failureSeconds != settings.failureSeconds { refresh() }
                 preferencesChanged?(oldValue)
             }
         }
@@ -202,9 +206,30 @@ enum KeyTarget: Hashable {
         if mode == .completion, let key = expandedDetail, selectedID == key { return coordinator.board.sessions[key] }
         return visible.first(where: { $0.id == selectedID }) ?? visible.first
     }
-    var unread: Int { visible.filter(\.unread).count }
+    @Published private(set) var history: [IslandSession] = []
+    private(set) var activeCount = 0
+    private(set) var leadingTask: IslandSession?
+    private var nextExpiry = Date.distantFuture
+    private var expiryWork: DispatchWorkItem?
+
+    private func scheduleExpiry(_ deadline: Date) {
+        guard deadline != nextExpiry else { return }
+        nextExpiry = deadline
+        expiryWork?.cancel()
+        expiryWork = nil
+        guard !snapshot, !isDemo, deadline != .distantFuture else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.nextExpiry == deadline else { return }
+            self.nextExpiry = .distantFuture
+            self.refresh()
+        }
+        expiryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow), execute: work)
+    }
+    private(set) var unread = 0
+    private(set) var attentionCount = 0
     var hiddenIdle: Bool {
-        !mode.expanded && settings.autoHide && lastTick.timeIntervalSince(lastActivity) >= 30
+        !mode.expanded && !hover && settings.autoHide && lastTick.timeIntervalSince(lastActivity) >= 30
             && !visible.contains(where: { $0.phase.active || $0.current.isAttention || $0.unread })
     }
     var rows: [IslandSession] {
@@ -243,13 +268,32 @@ enum KeyTarget: Hashable {
     func tick(_ date: Date) {
         lastTick = date
         if mode.expanded && mode != .usage && mode != .notice { now = date }
+        if date >= nextExpiry { refresh() }
         if settings.cleanupHours > 0 {
             let cutoff = date.addingTimeInterval(-settings.cleanupHours * 3600)
-            if coordinator.board.sessions.values.contains(where: {
-                $0.lastActivity < cutoff && !$0.pinned && !$0.phase.active && $0.pending.isEmpty
-            }) {
-                mutateBoard { $0.expire(olderThan: cutoff) }
+            let expired = coordinator.board.sessions.compactMap { id, item -> String? in
+                guard item.lastActivity < cutoff, !item.pinned, item.pending.isEmpty, !item.phase.active,
+                      !item.current.isAttention, (coordinator.board.labels.retainedAt?[id] ?? .distantPast) < cutoff,
+                      deadline(for: item) <= date || coordinator.board.labels.archived[id] != nil else { return nil }
+                let expiry = deadline(for: item)
+                // A long custom board duration must still leave a recovery window.
+                if expiry != .distantFuture && expiry.timeIntervalSince(item.lastActivity) >= settings.cleanupHours * 3600
+                    && expiry > cutoff { return nil }
+                return id
             }
+            if !expired.isEmpty { mutateBoard { board in for id in expired { board.forget(id) } } }
+        }
+        // Expiry and capacity eviction do not send an explicit SessionEnd.
+        // Retain notification payloads only for the deduplication window.
+        for (key, previous) in lastNotifications where date.timeIntervalSince(previous.1) >= 90
+            || coordinator.board.sessions[key] == nil {
+            lastNotifications.removeValue(forKey: key)
+        }
+        for key in snoozes.keys where coordinator.board.sessions[key] == nil {
+            snoozes.removeValue(forKey: key)?.cancel()
+        }
+        if pageIndex.keys.contains(where: { coordinator.board.sessions[$0] == nil }) {
+            pageIndex = pageIndex.filter { coordinator.board.sessions[$0.key] != nil }
         }
         if let until = settings.mutedUntil, until <= date { settings.mutedUntil = nil }
         if settings.kiroHint > 0,
@@ -265,14 +309,53 @@ enum KeyTarget: Hashable {
             receive(e)
         }
     }
+    private func hiddenByArchivedParent(_ event: IslandEvent) -> Bool {
+        guard !event.isAttention, let parent = event.parentKey else { return false }
+        return coordinator.board.labels.archived[parent] != nil
+    }
+
+    private func deadline(for item: IslandSession) -> Date {
+        guard !item.pinned, item.pending.isEmpty, !item.phase.active, !item.current.isAttention else {
+            return .distantFuture
+        }
+        // Never tear down an active editor or the reply being read. The automatic
+        // completion popover is not an explicit inspection and keeps its deadline.
+        if editingName == item.id || (expandedDetail == item.id && (mode == .sessions || mode == .attention)) {
+            return .distantFuture
+        }
+        let labels = coordinator.board.labels
+        let retained = labels.retainedAt?[item.id]
+        if item.phase == .idle && retained == nil { return .distantPast }
+        let seconds: Int
+        if item.phase == .failed && (item.unread || retained == nil) { seconds = settings.failureSeconds }
+        else { seconds = item.unread ? settings.unreadSeconds : settings.readSeconds }
+        guard seconds > 0 else { return .distantFuture }
+        let start = retained ?? labels.unread[item.id] ?? item.lastActivity
+        return start.addingTimeInterval(Double(seconds))
+    }
+
     private func refresh() {
-        var updated = coordinator.board.visible
+        var updated = coordinator.board.visible(holding: mode == .attention ? nil : heldOrder, liveBoard: true)
         if !coordinator.board.labels.archived.isEmpty {
-            let archived = coordinator.board.labels.archived
-            updated.removeAll { row in
-                guard !row.current.isAttention, let parent = row.current.parentKey else { return false }
-                return archived[parent] != nil
+            updated.removeAll { hiddenByArchivedParent($0.current) }
+        }
+        let reference = max(lastTick, Date())
+        var past = [IslandSession]()
+        var nearest = Date.distantFuture
+        updated.removeAll { item in
+            let expiry = deadline(for: item)
+            if expiry <= reference {
+                past.append(item)
+                return true
             }
+            nearest = min(nearest, expiry)
+            return false
+        }
+        scheduleExpiry(nearest)
+        if past.count > 1 { past.sort { $0.lastActivity > $1.lastActivity } }
+        if history != past { history = past }
+        if let detail = expandedDetail, mode == .sessions, !updated.contains(where: { $0.id == detail }) {
+            expandedDetail = nil
         }
         if let key = editingName, !updated.contains(where: { $0.id == key }) {
             editingName = nil
@@ -280,7 +363,8 @@ enum KeyTarget: Hashable {
         }
         if mode == .completion {
             let result = expandedDetail.flatMap { coordinator.board.sessions[$0] }
-            if let result, result.phase.finished, !coordinator.board.isFiltered(result) {
+            if let result, result.phase.finished, deadline(for: result) > reference, !coordinator.board.isFiltered(result),
+                !hiddenByArchivedParent(result.current) {
                 if selectedID != result.id { selectedID = result.id }
             } else {
                 expandedDetail = nil
@@ -291,12 +375,24 @@ enum KeyTarget: Hashable {
                 expand(.sessions)
             }
         }
-        if let order = heldOrder, mode != .attention {
-            let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
-            updated.sort { rank[$0.id, default: Int.max] < rank[$1.id, default: Int.max] }
-        }
         let oldIndex = mode == .switcher ? visible.firstIndex(where: { $0.id == selectedID }) : nil
         if updated != visible {
+            var unreadCount = 0, attention = 0, working = 0
+            var firstWaiting: IslandSession?, firstWorking: IslandSession?
+            for entry in updated {
+                if entry.unread { unreadCount += 1 }
+                if entry.current.isAttention {
+                    attention += 1
+                    if firstWaiting == nil { firstWaiting = entry }
+                } else if entry.phase.active {
+                    working += 1
+                    if firstWorking == nil { firstWorking = entry }
+                }
+            }
+            unread = unreadCount
+            activeCount = working + attention
+            leadingTask = firstWaiting ?? firstWorking
+            attentionCount = attention
             visible = updated
         } else if mode.expanded && mode != .usage && mode != .notice {
             // A child can change without changing its parent row.
@@ -422,6 +518,12 @@ enum KeyTarget: Hashable {
         }
         guard let item = session, !raw.initial, raw.timestamp >= (before?.lastActivity ?? .distantPast) || reply != nil
         else { return }
+        if event.phase == .idle && item.phase.finished { return }
+        if hiddenByArchivedParent(item.current) || deadline(for: item) <= max(lastTick, Date()) {
+            snoozes.removeValue(forKey: item.id)?.cancel()
+            _ = onNotification?(event, true)
+            return
+        }
         if !item.pending.isEmpty && reply == nil && (event.phase.active || event.phase == .idle) { return }
         if event.phase.active || event.phase == .idle {
             _ = onNotification?(event, muted || isDemo || snapshot)
@@ -475,7 +577,7 @@ enum KeyTarget: Hashable {
         }
     }
     private func presentCompletion(_ item: IslandSession) {
-        guard item.phase.finished, !coordinator.board.isFiltered(item) else { return }
+        guard item.phase.finished, !coordinator.board.isFiltered(item), !hiddenByArchivedParent(item.current) else { return }
         selectedID = item.id
         expandedDetail = item.id
         scrollID = item.id
@@ -495,7 +597,7 @@ enum KeyTarget: Hashable {
             Task { @MainActor in
                 if self.settings.smartSuppression, await self.checkFrontmost?(item.current) == true { return }
                 guard let s = self.coordinator.board.sessions[item.id], !self.coordinator.board.isFiltered(s),
-                    s.phase == item.phase, s.current.requestID == item.current.requestID,
+                    !self.hiddenByArchivedParent(s.current), self.deadline(for: s) > Date(), s.phase == item.phase, s.current.requestID == item.current.requestID,
                     s.unread || s.current.isAttention, !self.quiet, self.settings.enabled
                 else { return }
                 if s.current.requestID == nil && s.lastActivity != item.lastActivity { return }
@@ -594,9 +696,9 @@ enum KeyTarget: Hashable {
         jumpHandler?(event)
     }
     func select(_ id: String) {
-        guard visible.contains(where: { $0.id == id }) else { return }
-        if let i = visible.firstIndex(where: { $0.id == id }), i >= 10 && mode != .switcher { showAll = true }
-        selectedID = id
+        guard let i = visible.firstIndex(where: { $0.id == id }) else { return }
+        if i >= 10 && mode != .switcher { showAll = true }
+        if selectedID != id { selectedID = id }
         syncDraft()
         if let event = current?.current { onActiveAgent?(event) }
         scrollID = id
@@ -620,8 +722,10 @@ enum KeyTarget: Hashable {
         }
         select(session.id)
         if session.phase == .completed || session.phase == .failed || !session.history.isEmpty {
-            expandedDetail = expandedDetail == session.id ? nil : session.id
+            let leavingSwitcher = mode == .switcher
+            expandedDetail = expandedDetail == session.id && !leavingSwitcher ? nil : session.id
             mutateBoard { $0.read(session.id) }
+            if leavingSwitcher { expand(.sessions) }
             onRead?(session.id)
         }
     }
@@ -640,7 +744,9 @@ enum KeyTarget: Hashable {
     }
 
     func restoreOnBoard(_ id: String) {
-        mutateBoard { $0.restore(id) }
+        let date = max(lastTick, Date())
+        mutateBoard { $0.restore(id, at: date) }
+        if mode == .history { expand(.sessions) }
         if mode.permitsNavigation && visible.contains(where: { $0.id == id }) { select(id) }
     }
 
@@ -652,8 +758,9 @@ enum KeyTarget: Hashable {
     }
     func commitName() {
         guard let editingName else { return }
-        mutateBoard { $0.rename(editingName, to: editText) }
+        let name = editText
         self.editingName = nil
+        mutateBoard { $0.rename(editingName, to: name) }
     }
     func filter(_ session: IslandSession, field: SessionFilter.Field) {
         let value = field == .cwd ? session.event.cwd : String(session.firstPrompt.oneLine.prefix(100))
@@ -673,13 +780,22 @@ enum KeyTarget: Hashable {
         }
         dismissWork?.cancel()
         if !mode.expanded && !snapshot { now = Date() }
-        if next == .switcher {
+        let releaseOrder = mode == .switcher && next != .switcher && !hover
+        if next == .switcher && mode != .switcher {
             heldOrder = visible.map(\.id)
-            if mode != .switcher, let first = visible.first { select(first.id) }
+            if let first = visible.first { select(first.id) }
+        } else if releaseOrder {
+            heldOrder = nil
         }
-        if next != .completion && next != .sessions && expandedDetail != nil { expandedDetail = nil }
+        let closeDetail = next != .completion && next != .sessions && expandedDetail != nil
+        if closeDetail { expandedDetail = nil }
         mode = next
-        syncDraft()
+        if releaseOrder || closeDetail { refresh() } else { syncDraft() }
+        if next == .sessions, !showAll, visible.count > 10, let selectedID,
+            !visible.prefix(10).contains(where: { $0.id == selectedID }) {
+            showAll = true
+            scrollID = selectedID
+        }
         modeChanged?(next)
     }
     func collapse() {
@@ -766,12 +882,16 @@ enum KeyTarget: Hashable {
     func hoverChanged(_ inside: Bool) {
         guard hover != inside else { return }
         hover = inside
+        if settings.autoHide { lastActivity = Date() }
         keyTargetsChanged?()
         if inside {
             dismissWork?.cancel()
-            heldOrder = visible.map(\.id)
+            if mode != .switcher { heldOrder = visible.map(\.id) }
         } else {
-            if mode != .switcher { heldOrder = nil }
+            if mode != .switcher {
+                heldOrder = nil
+                if mode == .sessions && (pinsPanel || !settings.autoCollapse) { refresh() }
+            }
             schedulePendingGlance()
             if mode.expanded && mode != .switcher && !pinsPanel && editingName == nil && composingID == nil {
                 if mode == .completion || mode == .notice {
@@ -797,7 +917,11 @@ enum KeyTarget: Hashable {
                 confirmingSession = nil
                 return true
             }
-            if editingName != nil { editingName = nil } else { collapse() }
+            if editingName != nil {
+                editingName = nil
+                editText = ""
+                refresh()
+            } else { collapse() }
             return true
         }
         if editingName != nil || confirmingSession != nil { return false }

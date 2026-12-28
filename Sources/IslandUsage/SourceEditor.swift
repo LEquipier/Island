@@ -432,7 +432,7 @@ private struct ReadingDetails: View {
                     .disabled(maskedAlias && name.isEmpty)
             }
             Divider()
-            ForEach(item.windows.indices, id: \.self) { i in UsageWindowMeter(window: item.windows[i], remaining: center.preferences.remaining).padding(.vertical, 8) }
+            ForEach(item.windows.indices, id: \.self) { i in UsageWindowMeter(window: item.windows[i], reading: item, center: center).padding(.vertical, 8) }
             ForEach(item.balances.indices, id: \.self) { i in
                 let wallet = item.balances[i]
                 UsageRow(uText("余额", "Balance")) {

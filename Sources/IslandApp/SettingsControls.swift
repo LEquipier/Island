@@ -250,6 +250,20 @@ struct StatusSettings: View {
     }
 }
 struct GeneralSettings: View {
+    private func retention(_ title: String, _ seconds: Binding<Int>) -> some View {
+        PreferenceRow(title) {
+            HStack(spacing: 6) {
+                TextField("", value: Binding(get: { seconds.wrappedValue },
+                    set: { seconds.wrappedValue = min(604800, max(0, $0)) }),
+                    format: .number.grouping(.never))
+                    .multilineTextAlignment(.trailing).monospacedDigit().frame(width: 76)
+                    .accessibilityLabel(title)
+                Text(tr("秒", "sec")).foregroundStyle(.secondary)
+                Stepper(title, value: seconds, in: 0...604800).labelsHidden()
+            }
+        }
+    }
+
     @ObservedObject var model: IslandModel
     @State private var hasAX = AXIsProcessTrusted()
     @State private var showReset = false
@@ -319,8 +333,17 @@ struct GeneralSettings: View {
             }
             Divider()
             SwitchRow(tr("面板外点击立即收起自动提醒", "Dismiss reminders when clicking outside"), displayBinding(\.dismissOutside))
+        }
+        SettingsGroup(tr("看板保留时间", "Board retention"),
+                      tr("0 秒表示一直保留，最长可填 604800 秒（7 天）。查看后按已读时间计时，到期移入历史，可恢复。运行中、待处理和置顶会话不计时。",
+                         "Enter seconds up to 604800 (7 days), or 0 to keep. Read time starts when opened. Expired sessions move to history. Active, pending and pinned sessions stay.")) {
+            retention(tr("完成未读", "Completed, unread"), $model.settings.unreadSeconds)
             Divider()
-            PreferenceRow(tr("空闲会话自动清理", "Clear idle sessions")) {
+            retention(tr("已读结果", "Read results"), $model.settings.readSeconds)
+            Divider()
+            retention(tr("失败未读", "Failed, unread"), $model.settings.failureSeconds)
+            Divider()
+            PreferenceRow(tr("历史自动清理", "Clear history")) {
                 Picker("", selection: $model.settings.cleanupHours) {
                     Text(tr("永不清理", "Never")).tag(0.0)
                     Text(tr("30 分钟", "30 minutes")).tag(0.5)

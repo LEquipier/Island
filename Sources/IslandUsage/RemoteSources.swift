@@ -129,7 +129,7 @@ extension UsageCenter {
 
     func refreshNetwork(force: Bool) {
         guard preferences.enabled, running, !isPreview else { return }
-        refreshCodex(manual: force)
+        refreshCodex(manual: force, allowAutoUse: !force)
         let now = Date()
         for source in preferences.sources where source.enabled && source.kind != .script {
             guard force || (source.refreshMinutes != 0 && now >= (sourceRefresh[source.id] ?? .distantPast)) else { continue }
@@ -210,10 +210,12 @@ extension UsageCenter {
         if source.kind.requiresSecret { try vault.remove(source.id) }
         var value = preferences
         value.sources.removeAll { $0.id == source.id }
-        if source.kind == .deepseek { value.accountNames.removeValue(forKey: UsageReading.id(source.id, "")) }
-        value.bindings = value.bindings.filter { $0.value != source.id && !$0.value.hasPrefix(source.id + ":") }
-        if value.preferredProvider == source.id || value.preferredProvider.hasPrefix(source.id + ":") { value.preferredProvider = "auto" }
-        value.menuBarProviders.removeAll { $0 == source.id }
+        func matches(_ id: String) -> Bool { id == source.id || id.hasPrefix(source.id + ":") }
+        value.accountNames = value.accountNames.filter { !matches($0.key) }
+        value.bindings = value.bindings.filter { !matches($0.value) }
+        if matches(value.preferredProvider) { value.preferredProvider = "auto" }
+        value.menuBarProviders.removeAll(where: matches)
+        sourceRefresh.removeValue(forKey: source.id)
         preferences = value
     }
 }

@@ -148,7 +148,7 @@ public struct UsageHeader: View {
                     let window = items[i]
                     if i > 0 { Capsule().fill(.white.opacity(0.23)).frame(width: 1, height: 8) }
                     if labels { Text(window.label).fontWeight(.bold).foregroundStyle(.white.opacity(0.76)) }
-                    Text("\(window.percent(remaining: remaining))%").fontWeight(.heavy).foregroundStyle(Color.quota(window.usedPercent))
+                    Text("\(window.percent(remaining: remaining))%").fontWeight(.heavy).foregroundStyle(center.health(window, in: reading, now: date).color)
                     if countdown, let value = window.countdown(now: date) {
                         Text(value).fontWeight(.medium).foregroundStyle(.white.opacity(0.40))
                     }
@@ -176,7 +176,7 @@ public struct UsageHeader: View {
     private func help(_ reading: UsageReading) -> String {
         var lines = [[reading.name, center.accountTitle(reading), reading.plan].filter { !$0.isEmpty }.joined(separator: " · ")]
         for window in reading.windows {
-            lines.append("\(window.fullLabel)   \(window.percent(remaining: center.preferences.remaining))%   \(UsageFormat.time(window.resetsAt))")
+            lines.append("\(window.fullLabel)   \(window.percent(remaining: center.preferences.remaining))%   \(UsageFormat.time(window.resetsAt)) · \(center.health(window, in: reading).explanation)")
         }
         lines.append(contentsOf: reading.balances.map { center.preferences.displayBalance($0, provider: reading.provider) })
         if let hint = center.lastKnownHint(for: reading) { lines.append(hint) }

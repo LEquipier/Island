@@ -58,11 +58,15 @@ import IslandCore
     private var nextScan = Date.distantPast
     private var pending: [UsageAlert] = []
     private var nextAlert = Date.distantPast
+    private(set) var quotaPace = QuotaPace()
     private var alertBook = UsageAlertBook()
     private var gate = SessionNotificationGate()
     private var lastReadings: [String: UsageReading] = [:]
     private var desktopReadings: [UsageReading] = []
     @Published private(set) var refreshingCards: Set<String> = []
+    @Published private(set) var cardResults: [String: CardResult] = [:]
+    private var batchTasks: [String: Task<Void, Never>] = [:]
+    private var feedbackTasks: [String: Task<Void, Never>] = [:]
     @Published private(set) var cardAccounts = QuotaAccounts()
     private var directoryKey: [String] = []
     private var directoryTime = Date.distantPast
@@ -134,6 +138,7 @@ import IslandCore
     public func stop() {
         guard running else { return }
         running = false
+        cancelCardRefreshes()
         timer?.cancel()
         timer = nil
         scan?.cancel()
@@ -153,15 +158,85 @@ import IslandCore
         forceNextScan = false
         pending = []
         desktopReadings = []
+        quotaPace = QuotaPace()
         clearCardAccounts()
     }
 
     public func refresh(includingAntigravity: Bool = true) {
-        guard running, preferences.enabled else { return }
+        guard running, !isPreview, preferences.enabled, refreshingCards.isEmpty, batchTasks.isEmpty else { return }
+        let previous = Dictionary(uniqueKeysWithValues: dashboardReadings.map { ($0.id, $0.updatedAt) })
         drain()
         refreshNetwork(force: true)
         if includingAntigravity { refreshLocalAntigravityIfAvailable() }
         beginScan(full: true)
+
+        // One scan for all local cards. Observe the requests already launched
+        // above, so an account group never multiplies network or CLI calls.
+        let groups = QuotaInventory.groups(dashboardReadings)
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(350))
+        refreshingCards = Set(groups.flatMap { $0.accounts.map(\.id) })
+        for group in groups {
+            let provider = group.id
+            let ids = group.accounts.map(\.id)
+            let request = sourceTasks[provider]
+            let usesScan = !preferences.sources.contains { $0.id == provider }
+            for id in ids { clearFeedback(id) }
+            batchTasks[provider] = Task { [weak self] in
+                await request?.value
+                // A manual refresh during an incremental scan schedules a second,
+                // full pass. Keep the indicator until that pass also finishes.
+                if usesScan {
+                    while !Task.isCancelled, let scan = self?.scan { await scan.value }
+                }
+                // Very fast local reads should still provide visible feedback.
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                guard !Task.isCancelled, let self else { return }
+                self.batchTasks[provider] = nil
+                self.refreshingCards.subtract(ids)
+                guard self.running, self.preferences.tracks(provider) else { return }
+                for id in ids {
+                    guard let latest = self.dashboardReadings.first(where: { $0.id == id }) else { continue }
+                    self.showFeedback(self.result(for: latest, since: previous[id]), id: id)
+                }
+            }
+        }
+    }
+
+    private func result(for latest: UsageReading, since previous: Date?) -> CardResult {
+        if latest.updatedAt > (previous ?? .distantPast) { return .updated }
+        return refreshError(for: latest) == nil ? .unchanged : .failed
+    }
+
+    private func clearFeedback(_ id: String) {
+        feedbackTasks.removeValue(forKey: id)?.cancel()
+        if cardResults[id] != nil { cardResults[id] = nil }
+    }
+
+    private func showFeedback(_ result: CardResult, id: String) {
+        clearFeedback(id)
+        cardResults[id] = result
+        feedbackTasks[id] = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            self?.cardResults[id] = nil
+            self?.feedbackTasks[id] = nil
+        }
+    }
+
+    private func cancelCardRefreshes() {
+        for task in batchTasks.values { task.cancel() }
+        for task in feedbackTasks.values { task.cancel() }
+        batchTasks.removeAll()
+        feedbackTasks.removeAll()
+        if !refreshingCards.isEmpty { refreshingCards.removeAll() }
+        if !cardResults.isEmpty { cardResults.removeAll() }
+    }
+
+    func cardBusy(_ reading: UsageReading) -> Bool {
+        refreshingCards.contains(reading.id) || networkBusy.contains(reading.provider) || batchTasks[reading.provider] != nil
+    }
+
+    func individualBusy(_ reading: UsageReading) -> Bool {
+        refreshingCards.contains(reading.id) && batchTasks[reading.provider] == nil
     }
 
     func clearCardAccounts() {
@@ -244,10 +319,19 @@ import IslandCore
     /// Refresh just the selected source. No global preference or account switching.
     func refreshCard(_ item: UsageReading) async -> CardResult {
         guard running, !isPreview, preferences.tracks(item.provider),
-            dashboardReadings.contains(where: { $0.id == item.id }), !networkBusy.contains(item.provider),
-            refreshingCards.insert(item.id).inserted
+            dashboardReadings.contains(where: { $0.id == item.id }), !cardBusy(item)
         else { return .unchanged }
+        refreshingCards.insert(item.id)
+        clearFeedback(item.id)
         defer { refreshingCards.remove(item.id) }
+        let outcome = await readCard(item)
+        if running && preferences.tracks(item.provider) && !Task.isCancelled {
+            showFeedback(outcome, id: item.id)
+        }
+        return outcome
+    }
+
+    private func readCard(_ item: UsageReading) async -> CardResult {
         if let source = preferences.sources.first(where: { $0.id == item.provider }), source.kind != .script {
             refreshSource(source)
             await sourceTasks[source.id]?.value
@@ -290,8 +374,7 @@ import IslandCore
         }
         await updateCardAccounts(force: true)
         guard let latest = readings.first(where: { $0.id == item.id }) else { return .unchanged }
-        if latest.updatedAt > item.updatedAt { return .updated }
-        return refreshError(for: latest) == nil ? .unchanged : .failed
+        return result(for: latest, since: item.updatedAt)
     }
 
     private func reloadDesktop() async {
@@ -468,6 +551,7 @@ import IslandCore
         }
         if preferences.preferredProvider != old.preferredProvider || preferences.bindings != old.bindings { selected = nil }
         if preferences.sources != old.sources || preferences.enabled != old.enabled || preferences.disabledProviders != old.disabledProviders {
+            cancelCardRefreshes()
             saveManifest()
             for source in old.sources where !preferences.sources.contains(where: { $0.id == source.id }) {
                 lastReadings = lastReadings.filter { $0.value.provider != source.id }
@@ -593,9 +677,25 @@ import IslandCore
         guard preferences.tracks(reading.provider), reading.hasValue, reading.updatedAt <= Date().addingTimeInterval(120),
               reading.updatedAt > (lastReadings[reading.id]?.updatedAt ?? .distantPast) else { return false }
         var value = reading
-        if value.provider == "claude", let old = lastReadings[value.id], old.origin == value.origin, old.windows == value.windows,
-           old.balances == value.balances, old.resetCards == value.resetCards { return false }
-        if value.resetCards == nil { value.resetCards = lastReadings[value.id]?.resetCards }
+        if let old = lastReadings[value.id] {
+            if value.resetCards == nil { value.resetCards = old.resetCards }
+            if value.provider == "claude", old.origin == value.origin,
+                old.desktopReference == value.desktopReference, old.plan == value.plan {
+                // Remember the presence of a short window, never its old percentage.
+                if (!value.account.isEmpty || value.desktopReference != nil), value.observedFiveHour == nil,
+                    !value.windows.contains(where: { $0.label == "5h" }),
+                    old.observedFiveHour == true || old.windows.contains(where: { $0.label == "5h" }) {
+                    value.observedFiveHour = true
+                }
+                // An undated window expires relative to its sample time. A newer
+                // observation with the same percentage can therefore restore it.
+                var comparable = old
+                comparable.updatedAt = value.updatedAt
+                if comparable == value && value.windows.allSatisfy({ $0.resetsAt != nil || $0.observedAt != nil }) {
+                    return false
+                }
+            }
+        }
         lastReadings[value.id] = value
         enqueue(alertBook.evaluate(value, preferences: preferences, at: Date(), baseline: baseline))
         return true
@@ -605,6 +705,7 @@ import IslandCore
         let visible = QuotaInventory.resolve(stored: Array(lastReadings.values), desktop: desktopReadings,
             preferences: preferences, agyFailed: lastError["agy"] != nil, now: Date())
         if readings != visible {
+            quotaPace.observe(visible, at: Date())
             readings = visible
             if !directoryKey.isEmpty && directoryKey != cardDirectoryKey { clearCardAccounts() }
         }
@@ -690,6 +791,12 @@ import IslandCore
         center.readings.append(contentsOf: [example, previous])
         center.readings.append(.init(provider:"codex", account:"Studio", plan:"Plus",
             windows:[.init(label:"7d",usedPercent:34,resetsAt:now.addingTimeInterval(460_800))]))
+        // A faster synthetic 5h window illustrates the early-exhaustion indicator.
+        var earlier = center.readings[1]
+        earlier.updatedAt = now.addingTimeInterval(-600)
+        earlier.windows[0].usedPercent = 81
+        center.quotaPace.observe([earlier], at: now)
+        center.quotaPace.observe(center.readings, at: now)
         center.buckets = (0..<160).map { i in
             let offset = i * 7 % 95
             let n = 400 * (i * 17 % 27 + 1)

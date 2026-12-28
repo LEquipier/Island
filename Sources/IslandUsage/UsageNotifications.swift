@@ -268,11 +268,17 @@ struct BarkMessage {
 
     private static var fullscreen: Bool {
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-              let front = windows.first(where: { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && $0[kCGWindowLayer as String] as? Int == 0 }),
-              let dimensions = front[kCGWindowBounds as String] as? [String: Any],
-              let bounds = CGRect(dictionaryRepresentation: dimensions as CFDictionary) else { return false }
-        return NSScreen.screens.contains { abs($0.frame.width - bounds.width) < 1 && abs($0.frame.height - bounds.height) < 1 }
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return false }
+        let displays = NSScreen.screens.map { FullscreenGeometry($0) }
+        return windows.contains { window in
+            guard window[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  window[kCGWindowLayer as String] as? Int == 0,
+                  (window[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0,
+                  let dimensions = window[kCGWindowBounds as String] as? [String: Any],
+                  let bounds = CGRect(dictionaryRepresentation: dimensions as CFDictionary) else { return false }
+            return displays.contains { $0.matches(bounds, foreground: true) }
+        }
     }
 
     static var focusAuthorized: Bool {

@@ -194,6 +194,7 @@ enum DemoScene: String, CaseIterable, Identifiable {
             model.receive(event, reply: answer)
         case .completion, .failed:
             event.phase = self == .completion ? .completed : .failed
+            event.metadata["turnStartedAt"] = String(event.timestamp.timeIntervalSince1970)
             event.timestamp = now
             event.message =
                 self == .completion

@@ -73,6 +73,10 @@ final class IndexRegressionTests: XCTestCase {
                 let reference = baseline(board)
                 XCTAssertEqual(board.visible, reference, "event \(n)")
                 XCTAssertEqual(Set(board.visible.map(\.id)).count, board.visible.count)
+                let held = ["codex:1", "codex:11", "codex:0", "codex:4", "codex:3", "codex:24"]
+                let fixed = held.compactMap { key in reference.first { $0.id == key } }
+                let appended = reference.filter { !held.contains($0.id) }
+                XCTAssertEqual(board.visible(holding: held + held), fixed + appended, "held at event \(n)")
                 for owner in ["codex:0", "codex:1", "codex:9", "codex:17"] {
                     let list = board.sessions.values.filter { $0.current.parentKey == owner && !board.isFiltered($0) }
                         .sorted(by: ordered)
@@ -80,6 +84,15 @@ final class IndexRegressionTests: XCTestCase {
                 }
             }
         }
+    }
+    func testIDTracksEventEdits() {
+        var session = IslandSession(event: .init(agent: "Codex", sessionID: "start", phase: .working))
+        XCTAssertEqual(session.id, "codex:start")
+        session.event.agent = "Claude"
+        session.event.sessionID = "next"
+        XCTAssertEqual(session.id, "claude:next")
+        session.event = .init(agent: "Gemini", sessionID: "end", phase: .completed)
+        XCTAssertEqual(session.id, session.event.key)
     }
     func testTitleAndFilterCacheUpdatesAfterLatePrompt() {
         var board = SessionBoard()

@@ -52,45 +52,62 @@ extension UsageCenter.CardResult {
     }
 }
 
+struct QuotaRefreshIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var spinning = false
+
+    var body: some View {
+        if reduce {
+            Image(systemName: "hourglass").foregroundStyle(.white)
+        } else {
+            Circle()
+                .trim(from: 0, to: 0.72)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .frame(width: 11, height: 11)
+                .rotationEffect(.degrees(spinning ? 360 : 0))
+                .onAppear {
+                    withAnimation(.linear(duration: 0.75).repeatForever(autoreverses: false)) { spinning = true }
+                }
+        }
+    }
+}
+
 struct QuotaRefreshButton: View {
     let accounts: [UsageReading]
     @ObservedObject var center: UsageCenter
-    @Binding var results: [String: UsageCenter.CardResult]
-    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var hovering = false
     @State private var busy = false
-    @State private var feedbackTask: Task<Void, Never>?
     var body: some View {
-        let active =
-            busy
-            || accounts.contains { center.refreshingCards.contains($0.id) || center.networkBusy.contains($0.provider) }
+        let active = busy || accounts.contains(where: center.cardBusy)
         let provider = accounts.first?.provider ?? ""
+        let results = accounts.compactMap { center.cardResults[$0.id] }
+        let feedback: UsageCenter.CardResult? = results.contains(.failed) ? .failed :
+            (results.contains(.updated) ? .updated : results.first)
+        let status = active ? uText("读取用量…", "Reading usage…") : feedback?.title ?? ""
         let title = uText("刷新用量", "Refresh usage") + " · " + (accounts.first?.name ?? "")
         Button {
             guard !active else { return }
             busy = true
-            feedbackTask?.cancel()
-            results = [:]
             Task { @MainActor in
-                for account in accounts {
-                    results[account.id] = await center.refreshCard(account)
-                }
+                for account in accounts { _ = await center.refreshCard(account) }
                 busy = false
-                feedbackTask = Task { @MainActor in
-                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                    results = [:]
-                }
             }
         } label: {
             Group {
-                if active && !reduce {
-                    ProgressView().controlSize(.mini)
+                if active {
+                    QuotaRefreshIndicator()
+                } else if let feedback, !hovering {
+                    switch feedback {
+                    case .updated: Image(systemName: "checkmark").foregroundStyle(Color.quotaGreen)
+                    case .unchanged: Image(systemName: "equal")
+                    case .failed: Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.quotaRed)
+                    }
                 } else {
-                    Image(systemName: active ? "hourglass" : "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(hovering ? 1 : 0.64))
+                    Image(systemName: "arrow.clockwise")
                 }
             }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white.opacity(hovering || active ? 1 : 0.64))
             .frame(width: 22, height: 22)
             .background(.white.opacity(hovering ? 0.13 : 0), in: Circle())
             .contentShape(Rectangle())
@@ -99,11 +116,8 @@ struct QuotaRefreshButton: View {
         .disabled(active || !center.preferences.enabled)
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+        .accessibilityValue(status)
         .accessibilityIdentifier("island.quota.refresh." + provider)
-        .help(title)
-        .onDisappear {
-            feedbackTask?.cancel()
-            results = [:]
-        }
+        .help(status.isEmpty ? title : title + " · " + status)
     }
 }

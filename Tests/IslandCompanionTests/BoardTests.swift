@@ -105,3 +105,16 @@ final class BoardTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(remote.sessions.first).canFollowUp)
     }
 }
+
+extension BoardTests {
+    func testSnapshotOnlyCountsDistinctLiveSessionsIncludingOnesPastTheLimit() {
+        var board = CompanionBoard()
+        let rows = (0..<82).map { IslandSession(event: .init(agent:"codex", sessionID:String($0), phase:.working)) }
+        let ended = IslandSession(event: .init(agent:"claude", sessionID:"old", phase:.ended))
+        let snapshot = board.snapshot([ended, rows[0]] + rows, name:"Demo", access:.init(), projects:[],
+                                      allowFollowUp:{_ in false}, replyHandler:false)
+        XCTAssertEqual(snapshot.sessions.count, 80)
+        XCTAssertEqual(snapshot.totalCount, 82)
+        XCTAssertEqual(Set(snapshot.sessions.map(\.id)).count, 80)
+    }
+}

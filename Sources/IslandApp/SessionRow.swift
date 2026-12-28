@@ -25,11 +25,41 @@ struct LimitedColumn<Content: View>: View {
     }
 }
 
-struct SessionRow: View {
+struct SessionRow: View, Equatable {
     let model: IslandModel
     let revision: UInt64
-    var session: IslandSession
-    var selectionTrack: Namespace.ID? = nil
+    let session: IslandSession
+    let selectionTrack: Namespace.ID?
+
+    // Moving the switcher highlight should only redraw the old and new selections.
+    // Keep live rows (including editing and requests) on the full update path.
+    private struct SwitcherInputs: Equatable {
+        let settings: UInt64
+        let width: CGFloat
+        let now: Date
+        let motion: Bool
+    }
+    private let passive: SwitcherInputs?
+
+    init(model: IslandModel, revision: UInt64, session: IslandSession, selectionTrack: Namespace.ID? = nil) {
+        self.model = model
+        self.revision = revision
+        self.session = session
+        self.selectionTrack = selectionTrack
+        if model.mode == .switcher, session.id != model.selectedID, !session.phase.interactive,
+           model.editingName == nil, model.expandedDetail == nil {
+            passive = SwitcherInputs(settings: model.settingsRevision, width: model.geometry.expandedWidth,
+                                     now: model.now, motion: model.allowsMotion)
+        } else {
+            passive = nil
+        }
+    }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.model === b.model && a.selectionTrack == b.selectionTrack && a.passive == b.passive
+            && (a.passive != nil || a.revision == b.revision) && a.session == b.session
+    }
+
     @State private var over = false
     @State private var expandedTasks = false
     @State private var expandedChildren = false
@@ -62,8 +92,9 @@ struct SessionRow: View {
         return project + " · " + name
     }
     private var showPrompt: Bool {
+        guard !isSwitcher else { return false }
         let prompt = e.prompt.oneLine
-        return !prompt.isEmpty && !isSwitcher && session.title.caseInsensitiveCompare(prompt) != .orderedSame
+        return !prompt.isEmpty && session.title.caseInsensitiveCompare(prompt) != .orderedSame
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -129,7 +160,7 @@ struct SessionRow: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 0) {
-            PixelPet(phase: e.phase, animated: model.allowsMotion, scale: min(1.45, size / 9.2))
+            PixelPet(phase: e.phase, tool: e.activityTool, animated: model.allowsMotion, scale: min(1.45, size / 9.2))
                 .frame(width: contentInset, alignment: .leading)
             VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 5) {
@@ -351,7 +382,7 @@ struct SessionRow: View {
         return "\(span)s"
     }
     @ViewBuilder private var children: some View {
-        let list = model.coordinator.board.children(of: session.id).filter { !$0.current.isAttention }
+        let list = model.coordinator.board.children(of: session.id).filter { $0.foldedUnder(session) }
         if !list.isEmpty {
             let count = list.filter { $0.phase.active }.count
             let open = model.settings.showChildren != expandedChildren

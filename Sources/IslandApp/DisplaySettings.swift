@@ -11,16 +11,16 @@ struct DisplaySettings: View {
         let contour = IslandContour(attached: model.geometry.isNotched, shoulder: model.geometry.topRadius, radius: 12)
         return GeometryReader { proxy in
             HStack(spacing: 4) {
-                PixelPet(phase: model.visible.first?.phase ?? .idle, animated: model.allowsMotion)
+                PixelPet(phase: model.leadingTask?.phase ?? .idle, tool: model.leadingTask?.current.activityTool ?? "", animated: model.allowsMotion)
                 if !s.compact {
-                    Text(model.visible.first?.current.status ?? tr("等待中", "Idle"))
+                    Text(model.leadingTask?.current.status ?? tr("等待中", "Idle"))
                         .font(.system(size: 10, weight: .semibold)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if model.compactHasUsage { model.header?(true) }
-                Text("\(model.visible.count)").font(.system(size: 11, weight: .bold)).monospacedDigit()
+                Text("\(model.activeCount)").font(.system(size: 11, weight: .bold)).monospacedDigit()
                 if !s.compact && !model.compactHasUsage {
-                    Text(model.visible.count == 1 ? tr("个会话", "session") : tr("个会话", "sessions"))
+                    Text(model.activeCount == 1 ? tr("个会话", "session") : tr("个会话", "sessions"))
                         .font(.system(size: 10)).lineLimit(1)
                 }
             }

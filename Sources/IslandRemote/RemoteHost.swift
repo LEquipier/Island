@@ -25,6 +25,9 @@ struct RemoteHost: Codable, Identifiable, Equatable, Sendable {
     var codexHomes: [String] = []
     var remoteUsage = false
     var configured = false
+    // A helper upload may have succeeded even if the hook acknowledgement was lost.
+    var setupPending: Bool?
+    var hasRemoteSetup: Bool { configured || setupPending == true }
     var connected = false
     var deployed = ""
     var platform = ""

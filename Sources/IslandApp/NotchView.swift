@@ -109,6 +109,7 @@ struct SurfaceSignature: Equatable {
     let language: String
     let phase: IslandPhase
     let tool: String
+    let activityTool: String
     let signal: CompactSignal
     let count, attention: Int
     @MainActor init(_ m: IslandModel) {
@@ -122,7 +123,7 @@ struct SurfaceSignature: Equatable {
         compact = m.settings.compact
         quiet = m.quiet || m.muted
         usage = m.compactHasUsage
-        unread = m.visible.contains(where: { $0.unread })
+        unread = m.unread > 0
         glass = m.settings.glass
         transparency = m.settings.transparency
         readability = m.settings.readability
@@ -130,10 +131,11 @@ struct SurfaceSignature: Equatable {
         language = m.settings.language
         motion = m.allowsMotion
         demo = m.isDemo
-        count = m.visible.count
-        attention = m.visible.reduce(0) { $0 + ($1.current.isAttention ? 1 : 0) }
-        phase = m.visible.first?.phase ?? .idle
-        tool = m.visible.first?.current.status ?? ""
+        count = m.activeCount
+        attention = m.attentionCount
+        phase = m.leadingTask?.phase ?? .idle
+        tool = m.leadingTask?.current.status ?? ""
+        activityTool = m.leadingTask?.current.activityTool ?? ""
         signal = m.compactSignal
     }
 }
@@ -235,7 +237,7 @@ private struct CompactPanel: View {
     let model: IslandModel
     let signature: SurfaceSignature
     private var g: NotchGeometry { model.geometry }
-    private var item: IslandSession? { model.visible.first }
+    private var item: IslandSession? { model.leadingTask }
     @Environment(\.accessibilityReduceMotion) private var reduce
     private var phase: IslandPhase { signature.phase }
     private var attention: Bool { signature.attention > 0 }
@@ -246,7 +248,7 @@ private struct CompactPanel: View {
         } label: {
             HStack(spacing: 0) {
                 HStack(spacing: 4) {
-                    PixelPet(phase: phase, animated: model.allowsMotion, scale: g.isNotched ? 1 : 0.85)
+                    PixelPet(phase: phase, tool: signature.activityTool, animated: model.allowsMotion, scale: g.isNotched ? 1 : 0.85)
                         .frame(width: model.settings.compact ? 28 : 31)
                     if !model.settings.compact {
                         Text(item?.current.status ?? tr("等待中", "Idle"))
@@ -293,7 +295,7 @@ private struct CompactPanel: View {
                         .animation(
                             reduce || !model.allowsMotion ? nil : .smooth(duration: 0.19), value: signature.count)
                     if !model.settings.compact && !model.compactHasUsage && !attention {
-                        Text(model.visible.count == 1 ? tr("个会话", "session") : tr("个会话", "sessions"))
+                        Text(model.activeCount == 1 ? tr("个会话", "session") : tr("个会话", "sessions"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.white.opacity(0.74))
                             .lineLimit(1).minimumScaleFactor(0.8)
@@ -307,7 +309,7 @@ private struct CompactPanel: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("island.compact")
         .accessibilityLabel(
-            (item?.current.status ?? tr("等待中", "Idle")) + " · \(model.visible.count) " + tr("个会话", "sessions")
+            (item?.current.status ?? tr("等待中", "Idle")) + " · \(model.activeCount) " + tr("个会话", "sessions")
         )
         .contextMenu { QuickMenu(model: model) }
     }
@@ -326,7 +328,7 @@ private struct ExpandedPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Group {
-                    if model.mode == .usage || model.mode == .background {
+                    if model.mode == .usage || model.mode == .background || model.mode == .history {
                         Button {
                             model.expand()
                         } label: {
@@ -369,8 +371,8 @@ private struct ExpandedPanel: View {
                             model.collapse()
                         } label: {
                             HStack(spacing: 5) {
-                                PixelPet(phase: model.visible.first?.phase ?? .idle, animated: false, scale: 0.72)
-                                Text(tr("\(model.visible.count) 个会话", "\(model.visible.count) sessions")).font(
+                                PixelPet(phase: model.leadingTask?.phase ?? .idle, tool: model.leadingTask?.current.activityTool ?? "", animated: false, scale: 0.72)
+                                Text(tr("\(model.activeCount) 个会话", "\(model.activeCount) sessions")).font(
                                     .system(size: 10.5, weight: .medium))
                             }.foregroundStyle(.white.opacity(0.74))
                         }.buttonStyle(.plain)
@@ -381,11 +383,16 @@ private struct ExpandedPanel: View {
                 Color.clear.frame(width: g.cutoutWidth)
                 HStack(spacing: wing < 145 ? 3 : 8) {
                     Spacer(minLength: 0)
-                    if wing >= 145 && model.settings.usageTab && model.headerHasUsage && model.mode != .usage {
+                    if wing >= (model.history.isEmpty ? 145 : 186) && model.settings.usageTab && model.headerHasUsage && model.mode != .usage {
                         HeaderIcon(name: "chart.bar.fill", help: tr("用量", "Usage")) { model.expand(.usage) }
                     }
-                    if wing >= 110 && model.settings.showBackground && model.mode != .background && model.tasks != nil {
+                    if wing >= (model.history.isEmpty ? 110 : 155) && model.settings.showBackground && model.mode != .background && model.tasks != nil {
                         HeaderIcon(name: "terminal", help: tr("后台任务", "Background tasks")) { model.expand(.background) }
+                    }
+                    if model.mode.permitsNavigation && !model.history.isEmpty {
+                        HeaderIcon(name: "clock.arrow.circlepath", help: tr("历史会话", "Session history")) {
+                            model.expand(.history)
+                        }
                     }
                     if model.mode.permitsNavigation && !model.coordinator.board.labels.archived.isEmpty {
                         Menu {
@@ -459,6 +466,30 @@ private struct ExpandedPanel: View {
                             HeaderIcon(name: "xmark", help: tr("关闭", "Close")) { model.collapse() }
                         }.padding(.horizontal, 20).padding(.vertical, 10)
                     }
+                case .history:
+                    LimitedColumn(maximum: limit, fillsHeight: model.history.count > 10) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(tr("历史会话", "Session history") + "  ·  " + String(model.history.count))
+                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.secondaryInk)
+                            if model.history.isEmpty {
+                                Text(tr("暂无历史会话", "No past sessions")).foregroundStyle(Color.secondaryInk)
+                            }
+                            ForEach(model.history) { item in
+                                HStack(spacing: 10) {
+                                    Circle().fill(item.phase.ink).frame(width: 6, height: 6)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.title).lineLimit(1).truncationMode(.middle)
+                                        Text(item.current.agentName + " · " + item.phase.action + " · "
+                                             + item.lastActivity.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.system(size: 10)).foregroundStyle(Color.secondaryInk)
+                                    }
+                                    Spacer()
+                                    Button(tr("恢复", "Restore")) { model.restoreOnBoard(item.id) }
+                                        .buttonStyle(IslandButtonStyle(height: 23, stretch: false))
+                                }.padding(.vertical, 4)
+                            }
+                        }.padding(.horizontal, 18)
+                    }
                 case .background:
                     LimitedColumn(maximum: limit) {
                         model.tasks?(nil).padding(.horizontal, 18)
@@ -480,7 +511,10 @@ private struct ExpandedPanel: View {
             Text(tr("小岛等待中", "Waiting for an agent")).font(.system(size: 14, weight: .semibold))
             Text(model.errorStatus.nonempty ?? tr("重启终端或开启一个新会话", "Restart your terminal or start a new session."))
                 .font(.system(size: 11)).foregroundStyle(Color.secondaryInk).lineLimit(3)
-            if let recent = model.archivedOnBoard.first {
+            if !model.history.isEmpty {
+                Button(tr("历史会话", "Session history")) { model.expand(.history) }
+                    .buttonStyle(IslandButtonStyle(height: 24, stretch: false)).padding(.top, 5)
+            } else if let recent = model.archivedOnBoard.first {
                 Button(tr("恢复最近归档", "Restore last archived session")) { model.restoreOnBoard(recent) }
                     .buttonStyle(IslandButtonStyle(height: 24, stretch: false)).padding(.top, 5)
             } else {
@@ -517,7 +551,7 @@ private struct ExpandedPanel: View {
     @ViewBuilder private func rowContent(_ rows: [IslandSession]) -> some View {
         ForEach(rows) { session in
             SessionRow(model: model, revision: revision, session: session, selectionTrack: focus)
-                .id(session.id)
+                .equatable().id(session.id)
         }
         if rows.count < model.visible.count && model.mode != .completion {
             Button(tr("显示全部 \(model.visible.count) 个会话", "Show all \(model.visible.count) sessions")) {

@@ -32,14 +32,7 @@ private func receiveHotKey(_ handler: EventHandlerCallRef?, _ event: EventRef?, 
     var suspended = false {
         didSet {
             guard oldValue != suspended else { return }
-            if suspended {
-                cycleTimer?.invalidate()
-                cycleTimer = nil
-                didCycle = false
-                clear()
-            } else {
-                sync()
-            }
+            if suspended { clear() } else { sync() }
         }
     }
     var panelVisible: () -> Bool = { false }
@@ -80,7 +73,6 @@ private func receiveHotKey(_ handler: EventHandlerCallRef?, _ event: EventRef?, 
         }
     }
     func stop() {
-        cycleTimer?.invalidate()
         if let localWatcher {
             NSEvent.removeMonitor(localWatcher)
             self.localWatcher = nil
@@ -92,6 +84,9 @@ private func receiveHotKey(_ handler: EventHandlerCallRef?, _ event: EventRef?, 
         }
     }
     private func clear() {
+        cycleTimer?.invalidate()
+        cycleTimer = nil
+        didCycle = false
         for handle in handles.values { UnregisterEventHotKey(handle) }
         commands.removeAll()
         mappings.removeAll()
@@ -111,6 +106,7 @@ private func receiveHotKey(_ handler: EventHandlerCallRef?, _ event: EventRef?, 
         let s = model.settings
         guard !suspended, s.enabled, s.shortcuts, s.recordingKey == nil, !skipRegistration else {
             clear()
+            if model.shortcutConflict { model.shortcutConflict = false }
             return
         }
         var map = [UInt32: KeyChord]()
@@ -123,8 +119,7 @@ private func receiveHotKey(_ handler: EventHandlerCallRef?, _ event: EventRef?, 
         if s.switchShortcutActive { add(1, s.switchKey) { [weak self] in self?.toggle(reverse: false) } }
         if s.usageShortcutActive {
             add(2, s.usageKey) { [weak self] in
-                guard let self else { return }
-                if self.model.mode == .usage { self.model.cycleUsage?() } else { self.model.expand(.usage) }
+                self?.showOrCycleUsage()
             }
         }
         if s.reverseSwitcher && s.switchShortcutActive && model.mode == .switcher {
@@ -197,6 +192,13 @@ private func receiveHotKey(_ handler: EventHandlerCallRef?, _ event: EventRef?, 
             if status == noErr, let ref { handles[id] = ref } else if id == 1 || id == 2 { conflict = true }
         }
         if model.shortcutConflict != conflict { model.shortcutConflict = conflict }
+    }
+    func showOrCycleUsage() {
+        if model.mode == .usage && panelVisible() {
+            model.cycleUsage?()
+        } else {
+            model.expand(.usage)
+        }
     }
     private func toggle(reverse: Bool) {
         guard model.settings.enabled else { return }

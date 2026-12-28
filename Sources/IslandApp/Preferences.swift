@@ -70,6 +70,14 @@ struct IslandSettings: Codable, Equatable {
     var smartSuppression = true
     var disableJump = false
     var cleanupHours = 2.0
+    var unreadSeconds = 600
+    var readSeconds = 30
+    var failureSeconds = 0
+    var lookback: TimeInterval {
+        let window = cleanupHours == 0 ? 14 * 86400 : cleanupHours * 3600
+        let longest = Double(max(unreadSeconds, readSeconds, failureSeconds))
+        return longest >= window ? longest + window : window
+    }
     var compact = false
     var width = 648.0
     var height = 540.0
@@ -138,6 +146,9 @@ struct IslandSettings: Codable, Equatable {
         s.customNotchHeight = min(68, max(0, customNotchHeight))
         s.hoverDelay = min(3, max(0, hoverDelay))
         s.panelBindings = panelBindings.filter { PanelAction(rawValue: $0.key) != nil && (0...126).contains($0.value) }
+        s.unreadSeconds = min(604800, max(0, unreadSeconds))
+        s.readSeconds = min(604800, max(0, readSeconds))
+        s.failureSeconds = min(604800, max(0, failureSeconds))
         s.recordingKey = nil
         return s
     }
@@ -158,7 +169,7 @@ struct IslandSettings: Codable, Equatable {
 }
 
 enum PanelMode: Equatable {
-    case collapsed, sessions, switcher, attention, completion, usage, notice, background
+    case collapsed, sessions, switcher, attention, completion, usage, notice, background, history
     var expanded: Bool { self != .collapsed }
     var permitsNavigation: Bool { self == .sessions || self == .attention || self == .switcher }
     var permitsSessionKeys: Bool { permitsNavigation || self == .completion }

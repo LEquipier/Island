@@ -443,7 +443,7 @@ import ServiceManagement
     }
     private func settingsChanged(_ old: IslandSettings) {
         if !showHeadless
-            && (old.monitorLogs != model.settings.monitorLogs || old.cleanupHours != model.settings.cleanupHours
+            && (old.monitorLogs != model.settings.monitorLogs || old.lookback != model.settings.lookback
                 || old.desktopInteraction != model.settings.desktopInteraction
                 || old.claudeDesktop != model.settings.claudeDesktop || old.enabled != model.settings.enabled)
         {
@@ -492,7 +492,7 @@ import ServiceManagement
         } else {
             desktop = nil
         }
-        let duration = model.settings.cleanupHours == 0 ? 14 * 86400 : model.settings.cleanupHours * 3600
+        let duration = model.settings.lookback
         var options = SessionMonitorOptions(lookback: duration, additionalHomes: installedState.roots)
         options.includeClaudeDesktop = model.settings.claudeDesktop
         let scan = SessionMonitor(home: config.home, root: config.root, options: options)
@@ -532,7 +532,11 @@ import ServiceManagement
         }
     }
     private func periodic() {
-        model.tick(.now)
+        let now = Date()
+        for (id, recorded) in inFront where now.timeIntervalSince(recorded) >= 2 {
+            inFront.removeValue(forKey: id)
+        }
+        model.tick(now)
         checkInstallations()
         panel?.maintenance()
         if model.displayUsage.showInMenu { updateBadges() }

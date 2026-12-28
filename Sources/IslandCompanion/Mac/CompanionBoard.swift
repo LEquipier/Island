@@ -56,9 +56,9 @@ struct CompanionBoard {
         var size = 0
         var live = Set<String>()
         for session in sessions where session.phase != .ended {
-            if items.count >= 80 { break }
             let event = session.current
-            guard live.insert(event.key).inserted else { continue }
+            guard live.insert(event.key).inserted, items.count < 80,
+                  size < PeerFrame.downLimit - 64 * 1024 else { continue }
             let id = identities[event.key] ?? UUID()
             identities[event.key] = id
             let agent = event.agent.utf8.count <= 48 && event.agent.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) }) ? event.agent : "agent"
@@ -113,7 +113,8 @@ struct CompanionBoard {
             let estimated = (try? JSONEncoder().encode(item).count) ?? PeerFrame.downLimit
             if size + estimated >= PeerFrame.downLimit - 64 * 1024 {
                 current[id] = nil
-                break
+                size = PeerFrame.downLimit
+                continue
             }
             size += estimated
             items.append(item)
@@ -122,7 +123,7 @@ struct CompanionBoard {
         identities = identities.filter { live.contains($0.key) }
         return PhoneSnapshot(deviceName: name, detailsEnabled: access.details,
                              filesEnabled: access.details && access.files && !projects.isEmpty,
-                             sessions: items, totalCount: sessions.count)
+                             sessions: items, totalCount: live.count)
     }
 
     private static func visibleQuestions(_ raw: [IslandQuestion]) -> [IslandQuestion] {

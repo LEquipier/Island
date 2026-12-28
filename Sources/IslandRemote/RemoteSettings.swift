@@ -169,6 +169,8 @@ public struct RemoteSettingsView: View {
                                 NSPasteboard.general.setString(script, forType: .string)
                             }
                         }
+                    }
+                    if h.hasRemoteSetup {
                         Divider()
                         Button(rt("移除远程配置…", "Remove setup…"), role: .destructive) {
                             forget = false
@@ -247,14 +249,14 @@ private struct HostEditor: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
                 GridRow {
                     Text(rt("主机", "Host"))
-                    TextField("user@server:22", text: $address).disabled(host.host == "local-docker" || host.configured)
+                    TextField("user@server:22", text: $address).disabled(host.host == "local-docker" || host.hasRemoteSetup)
                 }
                 if host.container != nil {
                     GridRow {
                         Text(rt("容器", "Container"))
                         TextField(
                             "dev-container", text: Binding(get: { host.container ?? "" }, set: { host.container = $0 })
-                        ).disabled(host.configured)
+                        ).disabled(host.hasRemoteSetup)
                     }
                 }
                 GridRow {
@@ -265,7 +267,7 @@ private struct HostEditor: View {
             if host.host != "local-docker" {
                 DisclosureGroup(rt("高级连接", "Advanced"), isExpanded: $advanced) {
                     VStack(alignment: .leading, spacing: 8) {
-                        TextField(rt("跳板机（可选）", "Jump host (optional)"), text: $host.proxy).disabled(host.configured)
+                        TextField(rt("跳板机（可选）", "Jump host (optional)"), text: $host.proxy).disabled(host.hasRemoteSetup)
                         HStack {
                             TextField(rt("SSH 密钥路径（可选）", "SSH key path (optional)"), text: $host.identity)
                             Button(rt("选择…", "Choose…")) {

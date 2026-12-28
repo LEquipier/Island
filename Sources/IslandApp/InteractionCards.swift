@@ -297,6 +297,53 @@ private struct OptionLine: View {
     }
 }
 
+extension IslandEvent {
+    var turnDurationLabel: String? {
+        guard let seconds = metadata["turnElapsed"].flatMap(Double.init),
+              seconds.isFinite, seconds > 0, seconds < 365 * 86400 else { return nil }
+        let prefix = metadata["turnEstimated"] == "true" ? "≈" : ""
+        if seconds < 1 { return prefix + "<1s" }
+        let n = Int(seconds)
+        if n >= 3600 { return prefix + "\(n / 3600)h \(n / 60 % 60)m" }
+        if n >= 60 { return prefix + "\(n / 60)m \(n % 60)s" }
+        return prefix + "\(n)s"
+    }
+}
+
+private struct CompletionStamp: View {
+    let event: IslandEvent
+    let animated: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var drawn = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ZStack {
+                Circle().fill(Color.seafoam.opacity(0.18))
+                Path { path in
+                    path.move(to: CGPoint(x: 3.5, y: 7.3))
+                    path.addLine(to: CGPoint(x: 6.2, y: 10))
+                    path.addLine(to: CGPoint(x: 11.6, y: 4.7))
+                }
+                .trim(from: 0, to: drawn || !animated || reduce ? 1 : 0)
+                .stroke(Color.seafoam, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+            }
+            .frame(width: 15, height: 15)
+            .onAppear {
+                guard animated, !reduce else { return }
+                withAnimation(.easeOut(duration: 0.30).delay(0.12)) { drawn = true }
+            }
+            Text(event.phase.action)
+            if let elapsed = event.turnDurationLabel {
+                Text("· " + elapsed).monospacedDigit()
+            }
+        }
+        .fixedSize()
+        .foregroundStyle(Color.seafoam)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct CompletionCard: View {
     let model: IslandModel
     let revision: UInt64
@@ -336,7 +383,12 @@ struct CompletionCard: View {
                     }
                     .help(tr("继续追问…", "Send follow-up…"))
                 }
-                Text(e.phase.action).foregroundStyle(e.phase == .failed ? Color.rose : Color.tertiaryInk)
+                if e.phase == .completed {
+                    CompletionStamp(event: e, animated: model.allowsMotion && model.mode == .completion)
+                        .id(e.metadata["turnID"] ?? String(e.timestamp.timeIntervalSince1970))
+                } else {
+                    Text(e.phase.action).foregroundStyle(e.phase == .failed ? Color.rose : Color.tertiaryInk)
+                }
             }
             .buttonStyle(.plain).font(.system(size: size - 0.3, weight: .medium)).padding(.horizontal, 8).padding(
                 .vertical, 6

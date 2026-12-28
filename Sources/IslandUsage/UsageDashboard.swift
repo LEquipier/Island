@@ -181,7 +181,7 @@ public struct UsageDashboard: View {
             .padding(2).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 7)).fixedSize()
             let refreshing = center.isRefreshing || !center.networkBusy.isEmpty || !center.refreshingCards.isEmpty
             Button { center.refresh() } label: {
-                if refreshing { ProgressView().controlSize(.mini).frame(width: 15, height: 15) }
+                if refreshing { QuotaRefreshIndicator().frame(width: 15, height: 15) }
                 else { Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .medium)).frame(width: 15, height: 15) }
             }
             .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7)).disabled(!center.preferences.enabled || refreshing)
@@ -422,7 +422,6 @@ private struct DashboardQuota: View {
     let group: QuotaInventory.Group
     @ObservedObject var center: UsageCenter
     let onCard: (UsageReading) -> Void
-    @State private var results = [String: UsageCenter.CardResult]()
     private var selected: UsageReading? {
         let key = center.preferredReading?.id
         return group.accounts.first { $0.id == key }
@@ -447,13 +446,13 @@ private struct DashboardQuota: View {
                     }
                     Spacer(minLength: 0)
                     if !multiple { resetCards(first) }
-                    QuotaRefreshButton(accounts: group.accounts, center: center, results: $results)
+                    QuotaRefreshButton(accounts: group.accounts, center: center)
                 }.buttonStyle(.plain).frame(height: 18)
                 ForEach(group.accounts) { reading in
                     if reading.id != first.id { Divider().overlay(.white.opacity(0.08)) }
                     QuotaAccountRow(
                         reading: reading, center: center, multiple: multiple,
-                        selected: selected?.id == reading.id, result: results[reading.id]
+                        selected: selected?.id == reading.id, result: center.cardResults[reading.id]
                     ) {
                         if multiple {
                             if group.commonPlan == nil && !reading.plan.isEmpty { badge(reading.plan) }
@@ -504,14 +503,13 @@ private struct QuotaAccountRow<Extra: View>: View {
     let result: UsageCenter.CardResult?
     @ViewBuilder let extra: () -> Extra
     @State private var hovered = false
-    @State private var individual = [String: UsageCenter.CardResult]()
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             VStack(spacing: 6) {
                 if reading.needsFiveHourReading { unavailable(uText("5 小时会话", "5-hour session")) }
                 if !reading.hasValue && reading.provider == "claude" { unavailable(uText("7 天周限额", "Weekly limit")) }
                 ForEach(reading.windows.indices, id: \.self) { i in
-                    UsageWindowMeter(window: reading.windows[i], remaining: center.preferences.remaining)
+                    UsageWindowMeter(window: reading.windows[i], reading: reading, center: center)
                 }
                 ForEach(reading.balances.indices, id: \.self) { i in
                     let amount = reading.balances[i]
@@ -547,7 +545,7 @@ private struct QuotaAccountRow<Extra: View>: View {
                     center.cardAccounts.cachedLogin.contains(reading.id) && !center.preferences.hideAccountEmails
                         ? account + " · " + uText("本机缓存的登录邮箱", "Cached login email") : account)
                 extra()
-                if let feedback = individual[reading.id] ?? result {
+                if let feedback = result {
                     Text(feedback.title).foregroundStyle(feedback == .failed ? Color.quotaRed : .secondary).fixedSize()
                 } else {
                     if let hint = center.lastKnownHint(for: reading) {
@@ -557,8 +555,8 @@ private struct QuotaAccountRow<Extra: View>: View {
                     Text(reading.earliestObservation, style: .relative).lineLimit(1)
                         .help(UsageFormat.time(reading.earliestObservation)).fixedSize()
                 }
-                if multiple && (hovered || center.refreshingCards.contains(reading.id)) {
-                    QuotaRefreshButton(accounts: [reading], center: center, results: $individual)
+                if multiple && (hovered || center.individualBusy(reading)) {
+                    QuotaRefreshButton(accounts: [reading], center: center)
                         .frame(width: 19, height: 14)
                 }
             }.font(.system(size: 10)).foregroundStyle(.white.opacity(0.61)).frame(height: 14)
@@ -576,13 +574,26 @@ private struct QuotaAccountRow<Extra: View>: View {
 
 struct UsageWindowMeter: View {
     let window: UsageWindow
-    let remaining: Bool
+    let reading: UsageReading
+    let center: UsageCenter
 
     var body: some View {
-        VStack(spacing: 4) {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            meter(center.health(window, in: reading, now: context.date))
+        }
+    }
+
+    private func meter(_ health: QuotaHealth) -> some View {
+        let remaining = center.preferences.remaining
+        return VStack(spacing: 4) {
             HStack(spacing: 5) {
                 Text(window.fullLabel).lineLimit(1).fontWeight(.medium)
-                Text("\(window.percent(remaining: remaining))%").fontWeight(.semibold).foregroundStyle(Color.quota(window.usedPercent))
+                Text("\(window.percent(remaining: remaining))%").fontWeight(.semibold).foregroundStyle(health.color)
+                if health.projectedShortfall {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9)).foregroundStyle(health.color)
+                        .accessibilityLabel(health.explanation)
+                }
                 Spacer(minLength: 2)
                 if window.resetsAt != nil {
                     Text(UsageFormat.time(window.resetsAt)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
@@ -591,7 +602,7 @@ struct UsageWindowMeter: View {
             GeometryReader { proxy in
                 let ratio = (remaining ? 100 - window.usedPercent : window.usedPercent) / 100
                 Capsule().fill(.primary.opacity(0.10)).overlay(alignment: .leading) {
-                    Capsule().fill(Color.quota(window.usedPercent)).frame(width: proxy.size.width * min(1, max(0, ratio)))
+                    Capsule().fill(health.color).frame(width: proxy.size.width * min(1, max(0, ratio)))
                 }
             }.frame(height: 4)
             if let amount = window.amount {
@@ -603,7 +614,8 @@ struct UsageWindowMeter: View {
             }
         }
         .monospacedDigit()
-        .help(window.countdown().map { uText("\($0) 后重置", "Resets in \($0)") } ?? uText("无重置时间", "No reset time"))
+        .accessibilityHint(health.explanation)
+        .help(health.explanation + "\n" + (window.countdown().map { uText("\($0) 后重置", "Resets in \($0)") } ?? uText("无重置时间", "No reset time")))
     }
 }
 

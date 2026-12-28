@@ -90,8 +90,8 @@ import SwiftUI
     }
     func refresh() {
         let label =
-            "Island · \(model.visible.count) " + tr("个会话", "sessions") + " · "
-            + (model.visible.first?.phase.action ?? tr("等待中", "Waiting"))
+            "Island · \(model.activeCount) " + tr("个会话", "sessions") + " · "
+            + (model.leadingTask?.phase.action ?? tr("等待中", "Waiting"))
         if label != cachedText {
             primary?.button?.toolTip = label
             cachedText = label
@@ -152,6 +152,9 @@ import SwiftUI
             })
         menu.addItem(ActionItem(tr("用量", "Usage"), symbol: "gauge.with.dots.needle.67percent") { m.expand(.usage) })
         menu.addItem(ActionItem(tr("后台任务", "Background tasks"), symbol: "terminal") { m.expand(.background) })
+        if !m.history.isEmpty {
+            menu.addItem(ActionItem(tr("历史会话", "Session history"), symbol: "clock.arrow.circlepath") { m.expand(.history) })
+        }
         if m.visible.count > 0 {
             let group = NSMenuItem(title: tr("前往会话", "Jump to session"), action: nil, keyEquivalent: "")
             let sessions = NSMenu()

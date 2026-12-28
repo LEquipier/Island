@@ -136,18 +136,27 @@ public struct SessionLabels: Codable, Equatable, Sendable {
     public var pinned: [String] = []
     public var names: [String: String] = [:]
     public var archived: [String: Date] = [:]
+    // Optional for previously saved boards. Persist dates only, never transcripts.
+    public var retainedAt: [String: Date]?
     public var unread: [String: Date] = [:]
     public init() {}
     public mutating func trim(before date: Date) {
+        retainedAt = retainedAt?.filter { $0.value >= date }
         archived = archived.filter { $0.value >= date }
         unread = unread.filter { $0.value >= date }
     }
 }
 
 public struct IslandSession: Identifiable, Sendable, Equatable {
-    public var id: String { event.key }
-    public var event: IslandEvent
+    public private(set) var id: String
+    public var event: IslandEvent {
+        didSet {
+            if event.agent != oldValue.agent || event.sessionID != oldValue.sessionID { id = event.key }
+        }
+    }
     public var created: Date
+    fileprivate var turnStart: Date?
+    fileprivate var approximateStart = false
     public var firstPrompt: String {
         didSet {
             if firstPrompt != oldValue {
@@ -166,11 +175,17 @@ public struct IslandSession: Identifiable, Sendable, Equatable {
     public var pending: [IslandEvent] = []
     public var current: IslandEvent { pending.first ?? event }
     public var phase: IslandPhase { pending.first?.phase ?? event.phase }
+    /// A completed or idle parent can leave the live board before its worker.
+    public func foldedUnder(_ parent: IslandSession) -> Bool {
+        !current.isAttention && !(phase.active && (parent.phase.finished || parent.phase == .idle))
+    }
+
     public var title: String {
         customName.nonempty ?? current.title.oneLine.nonempty ?? firstLine.nonempty
             ?? current.metadata["fallback_title"]?.nonempty ?? current.projectName.nonempty ?? current.agentName
     }
     public init(event: IslandEvent) {
+        self.id = event.key
         self.event = event
         self.created = event.timestamp
         self.lastActivity = event.timestamp
@@ -236,17 +251,27 @@ public struct SessionBoard: Sendable {
         unlink(key)
         sessions.removeValue(forKey: key)
     }
-    public var visible: [IslandSession] {
+    public var visible: [IslandSession] { visible(holding: nil) }
+
+    /// Keep existing rows under the pointer or keyboard in place. New rows
+    /// retain board priority. Always recheck filtering and parent visibility.
+    public func visible(holding held: [String]?, liveBoard: Bool = false) -> [IslandSession] {
         var output = [IslandSession]()
         output.reserveCapacity(order.count)
-        for key in order where !filtered.contains(key) {
-            guard let entry = sessions[key] else { continue }
-            if let parent = parentByID[key], sessions[parent] != nil, !filtered.contains(parent),
-                !entry.phase.interactive && entry.phase != .waiting
-            {
-                continue
-            }
+        func appendVisible(_ key: String) {
+            guard !filtered.contains(key), let entry = sessions[key] else { return }
+            if let parent = parentByID[key], !filtered.contains(parent), let owner = sessions[parent],
+               liveBoard ? entry.foldedUnder(owner) : !entry.current.isAttention { return }
             output.append(entry)
+        }
+        if let held, !held.isEmpty {
+            var seen = Set<String>(minimumCapacity: held.count)
+            for key in held where seen.insert(key).inserted { appendVisible(key) }
+            if output.count < order.count {
+                for key in order where !seen.contains(key) { appendVisible(key) }
+            }
+        } else {
+            for key in order { appendVisible(key) }
         }
         return output
     }
@@ -289,6 +314,7 @@ public struct SessionBoard: Sendable {
         }
         var meta = old.metadata
         for key in [
+            "turnStartedAt", "turnElapsed", "turnEstimated",
             "requestID", "resolvedRequestID", "initial", "diff", "plan", "allowSession", "warning", "error", "reason",
             "requestTimeout", "interactive", "jumpOnly", "replyOptions", "followUp", "permissions", "sessionRule",
             "workingDirectory", "hookEvent", "usageJSON", "usageSource", "autoReview", "webElicitation", "compact",
@@ -336,7 +362,7 @@ public struct SessionBoard: Sendable {
         }
         let old = sessions[id]
         var session = old ?? IslandSession(event: event)
-        let e = Self.merging(event, with: old?.event)
+        var e = Self.merging(event, with: old?.event)
         if let id = e.metadata["resolvedRequestID"], session.pending.contains(where: { $0.requestID == id }) {
             Self.remove(id, from: &session, resumed: true)
             retired.append(id)
@@ -374,6 +400,7 @@ public struct SessionBoard: Sendable {
             session.pending.removeAll()
         }
         if e.phase == .ended {
+            labels.retainedAt?[id] = nil
             ended[id] = e.timestamp
             if ended.count > 512, let oldest = ended.min(by: { $0.value < $1.value })?.key { ended[oldest] = nil }
             discard(id)
@@ -405,7 +432,51 @@ public struct SessionBoard: Sendable {
         let previousTurn = old?.event.metadata["turnID"]?.nonempty
         let nextTurn = event.metadata["turnID"]?.nonempty
         let differentTurn = previousTurn != nil && nextTurn != nil && previousTurn != nextTurn
+        if e.phase == .idle, let old, old.event.phase.finished {
+            // A bodyless idle signal after Stop is not a new turn. Keep the
+            // original result and timestamp so repeated signals cannot extend it.
+            if !differentTurn, event.metadata["hookEvent"] != "SessionStart",
+                event.metadata["resolvedRequestID"] == nil, old.pending.isEmpty,
+                event.message.isEmpty, event.prompt.isEmpty || event.prompt == old.event.prompt {
+                return retired
+            }
+            labels.unread.removeValue(forKey: id)
+            labels.retainedAt?[id] = nil
+        }
+        // Measure one turn, not the age of a long-lived session. A final log
+        // record can arrive after the completion hook; preserve that first end.
+        e.metadata.removeValue(forKey: "turnElapsed")
+        e.metadata.removeValue(forKey: "turnEstimated")
+        let submitted = event.metadata["hookEvent"] == "UserPromptSubmit"
+        let newPrompt = !event.prompt.isEmpty && event.prompt != old?.event.prompt && old?.event.prompt.isEmpty == false
+        if differentTurn || e.phase == .idle || (e.phase.active && (old?.event.phase.finished == true || newPrompt)) {
+            session.turnStart = nil
+        }
+        if let start = event.metadata["turnStartedAt"].flatMap(Double.init), start.isFinite,
+           start > 0, start <= e.timestamp.timeIntervalSince1970 {
+            session.turnStart = Date(timeIntervalSince1970: start)
+            session.approximateStart = false
+        } else if e.phase.active && !event.initial && (session.turnStart == nil || submitted && (session.approximateStart || old?.event.metadata["hookEvent"] != "UserPromptSubmit")) {
+            session.turnStart = e.timestamp
+            session.approximateStart = !submitted && e.phase != .started
+        }
+        if e.phase == .completed || e.phase == .failed {
+            if !differentTurn, old?.event.phase == e.phase, let prior = old?.event.metadata["turnElapsed"] {
+                e.metadata["turnElapsed"] = prior
+                e.metadata["turnEstimated"] = old?.event.metadata["turnEstimated"]
+            } else if let start = session.turnStart {
+                let elapsed = e.timestamp.timeIntervalSince(start)
+                if elapsed > 0 && elapsed.isFinite {
+                    e.metadata["turnElapsed"] = String(elapsed)
+                    if session.approximateStart { e.metadata["turnEstimated"] = "true" }
+                }
+            }
+            session.turnStart = nil
+        }
         if e.phase.finished, old?.event.phase != e.phase || differentTurn {
+            if !e.initial || (old == nil && e.timestamp > (labels.retainedAt?[id] ?? .distantFuture)) {
+                labels.retainedAt?[id] = nil
+            }
             if !e.initial && e.metadata["goalStatus"] != "active" { labels.unread[id] = e.timestamp }
             if !e.message.isEmpty || !e.prompt.isEmpty || nextTurn != nil {
                 session.history.append(e)
@@ -415,10 +486,12 @@ public struct SessionBoard: Sendable {
             // A log may deliver the final body after the hook already ended this turn.
             if session.history.isEmpty || nextTurn != nil && session.history.last?.metadata["turnID"] != nextTurn {
                 session.history = Array((session.history + [e]).suffix(12))
-            } else if session.history.last?.message != e.message {
+            } else if session.history.last?.message != e.message ||
+                (session.history.last?.metadata["turnElapsed"] == nil && e.metadata["turnElapsed"] != nil) {
                 session.history[session.history.count - 1] = e
             }
         } else if e.phase.active || e.isAttention {
+            labels.retainedAt?[id] = nil
             labels.unread.removeValue(forKey: id)
         }
         session.unread = labels.unread[id] != nil
@@ -431,6 +504,7 @@ public struct SessionBoard: Sendable {
             let excess = sessions.count - capacity
             let stale = sessions.values.filter {
                 !$0.pinned && $0.pending.isEmpty && !$0.phase.active && !$0.current.isAttention
+                    && !($0.phase == .failed && $0.unread)
             }
             .sorted { $0.lastActivity < $1.lastActivity }
             for entry in stale.prefix(excess) { discard(entry.id) }
@@ -470,7 +544,11 @@ public struct SessionBoard: Sendable {
         guard sessions[id]?.pending.isEmpty == true else { return }
         discard(id)
     }
-    public mutating func read(_ id: String) {
+    public mutating func read(_ id: String, at date: Date = .now) {
+        if let entry = sessions[id], entry.phase.finished {
+            if labels.retainedAt == nil { labels.retainedAt = [:] }
+            labels.retainedAt?[id] = date
+        }
         labels.unread.removeValue(forKey: id)
         if var entry = sessions[id], entry.unread {
             entry.unread = false
@@ -496,7 +574,11 @@ public struct SessionBoard: Sendable {
         labels.archived[id] = max(date, sessions[id]?.lastActivity ?? date)
         filtered.insert(id)
     }
-    public mutating func restore(_ id: String) {
+    public mutating func restore(_ id: String, at date: Date = .now) {
+        if let entry = sessions[id], !entry.phase.active && !entry.current.isAttention {
+            if labels.retainedAt == nil { labels.retainedAt = [:] }
+            labels.retainedAt?[id] = date
+        }
         labels.archived.removeValue(forKey: id)
         if let entry = sessions[id], !isFiltered(entry) { filtered.remove(id) }
     }

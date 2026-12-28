@@ -1,5 +1,6 @@
 import AppKit
 import IslandCore
+import IslandUsage
 import SwiftUI
 
 final class IslandPanel: NSPanel {
@@ -42,6 +43,7 @@ extension NSScreen {
     private var hoverBounds = CGRect.zero
     private var disarmed = false
     private var displayFullscreen = false
+    private var manualFullscreenPanel = false
     private var spaceSettled: DispatchWorkItem?
     private var sessionLocked = false
     private var screenAsleep = false
@@ -50,8 +52,8 @@ extension NSScreen {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
     }
     private let testing: Bool
-    private var pendingUpdate = false
-    private var shown = false
+    private var pendingUpdate: DispatchWorkItem?
+    private(set) var shown = false
     init(_ model: IslandModel, testing: Bool = false) {
         self.model = model
         self.testing = testing
@@ -171,12 +173,13 @@ extension NSScreen {
         observations.append((center, token))
     }
     private func queuePlacement() {
-        guard !pendingUpdate else { return }
-        pendingUpdate = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-            self?.pendingUpdate = false
+        guard pendingUpdate == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.pendingUpdate = nil
             self?.updatePlacement()
         }
+        pendingUpdate = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
     private func spaceChanged() {
         queuePlacement()
@@ -189,6 +192,8 @@ extension NSScreen {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: work)
     }
     func stop() {
+        pendingUpdate?.cancel()
+        pendingUpdate = nil
         spaceSettled?.cancel()
         spaceSettled = nil
         for (center, token) in observations { center.removeObserver(token) }
@@ -213,6 +218,8 @@ extension NSScreen {
         model.geometryChanged = nil
         model.keyTargetsChanged = nil
         model.keyboardFocus = nil
+        shown = false
+        panel.ignoresMouseEvents = true
         panel.orderOut(nil)
         panel.contentView = nil
     }
@@ -267,37 +274,25 @@ extension NSScreen {
         if !transitioning { presented = model.mode.expanded ? 1 : 0 }
         resizeWindow(expanded: model.mode.expanded || transitioning)
         updateHitBounds()
-        displayFullscreen = s.hideFullScreen && Self.isFullscreen(display, windows: windows, activePID: activePID)
+        setFullscreen(s.hideFullScreen && Self.isFullscreen(display, windows: windows, activePID: activePID))
+    }
+
+    func setFullscreen(_ value: Bool) {
+        if displayFullscreen != value { manualFullscreenPanel = false }
+        displayFullscreen = value
         updateVisibility()
         keys.sync()
         hitTest(NSEvent.mouseLocation)
     }
-    static func coversDisplay(_ window: CGRect, frame: CGRect, safeTop: CGFloat, menuHeight: CGFloat,
-                              nativeFullscreen: Bool) -> Bool {
-        // Both rectangles use WindowServer coordinates (origin at the top left).
-        guard abs(window.minX - frame.minX) < 2, abs(window.maxX - frame.maxX) < 2,
-              abs(window.maxY - frame.maxY) < 2 else { return false }
-        let gap = window.minY - frame.minY
-        if abs(gap) < 2 { return true }
-        // Native full screen can leave the camera strip exposed. The menu bar
-        // boundary can be one point below the physical safe area.
-        if safeTop > 0, abs(gap - safeTop) < 2, window.maxY >= frame.maxY { return true }
-        return nativeFullscreen && menuHeight > 0 && abs(gap - menuHeight) < 2
-    }
     private static func isFullscreen(_ display: NSScreen, windows: [WindowInfo], activePID: pid_t?) -> Bool {
-        var frame = display.frame
-        frame.origin.y = (NSScreen.screens.first?.frame.maxY ?? frame.maxY) - frame.maxY
-        let safeTop = display.safeAreaInsets.top
-        let menuHeight = display.frame.maxY - display.visibleFrame.maxY
-        let native = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
+        let geometry = FullscreenGeometry(display)
         // A full-screen Space can stay visible on this display while another
         // display has keyboard focus. Only match windows on the panel's screen.
         return windows.contains { item in
             guard let pid = item[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
                   (item[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0, let rect = bounds(item)
             else { return false }
-            return coversDisplay(rect, frame: frame, safeTop: safeTop,
-                                 menuHeight: menuHeight, nativeFullscreen: native && pid == activePID)
+            return geometry.matches(rect, foreground: pid == activePID)
         }
     }
     func activityChanged() {
@@ -331,13 +326,14 @@ extension NSScreen {
     }
     private func updateVisibility() {
         let visible =
-            model.settings.enabled && !locked && (!displayFullscreen || model.mode == .switcher)
+            model.settings.enabled && !locked && (!displayFullscreen || manualFullscreenPanel || model.mode == .switcher)
             && ((model.settings.showIsland && !model.hiddenIdle) || model.mode.expanded)
         if visible != shown {
             shown = visible
             if visible {
                 if !testing { panel.orderFrontRegardless() }
             } else {
+                panel.ignoresMouseEvents = true
                 panel.orderOut(nil)
                 model.hoverChanged(false)
                 hoverWork?.cancel()
@@ -390,6 +386,11 @@ extension NSScreen {
             model.collapse()
             return
         }
+        // Only direct navigation may temporarily reveal the panel in full screen.
+        // Preserve the user's Back action, but never transfer this to an automatic alert.
+        manualFullscreenPanel = displayFullscreen && (
+            mode == .usage || mode == .background || mode == .history || mode == .switcher || (mode == .sessions && manualFullscreenPanel)
+        )
         if !mode.expanded { transitioning = shouldAnimate && panel.frame != compactFrame }
         if transitioning {
             // The final presented frame normally completes the hand-off.
@@ -408,11 +409,10 @@ extension NSScreen {
             model.registerControls([])
             currentHeight = model.geometry.height
             panel.resignKey()
-        } else if mode == .switcher && !testing {
-            panel.makeKey()
         }
         if mode.expanded { currentHeight = max(currentHeight, model.geometry.height) }
         updateVisibility()
+        if mode == .switcher && shown && !testing { panel.makeKey() }
         keys.sync()
         hitTest(NSEvent.mouseLocation)
     }
@@ -421,7 +421,7 @@ extension NSScreen {
             if model.mode.expanded { keys.updateModifierHints() }
             return
         }
-        guard shown else { return }
+        guard shown || event.type == .mouseMoved else { return }
         let point = event.cgEvent?.unflippedLocation ?? NSEvent.mouseLocation
         if event.type == .mouseMoved && !model.hover && !hoverBounds.contains(point) { return }
         hitTest(point)
@@ -438,7 +438,15 @@ extension NSScreen {
         }
     }
     func hitTest(_ point: NSPoint) {
-        let inside = shown && hoverBounds.contains(point)
+        let overPanel = hoverBounds.contains(point)
+        // An idle panel has no window to receive mouse-enter events. Only the
+        // compact hit region can wake it, never a hidden or locked display.
+        if !shown && overPanel && !locked && !displayFullscreen && model.settings.enabled
+            && model.settings.showIsland && model.hiddenIdle {
+            model.lastActivity = Date()
+            updateVisibility()
+        }
+        let inside = shown && overPanel
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         if !inside { disarmed = false }
         guard inside != model.hover else { return }
@@ -446,7 +454,8 @@ extension NSScreen {
         hoverWork?.cancel()
         if inside && model.settings.expandHover && !disarmed && !model.mode.expanded && !testing {
             let task = DispatchWorkItem { [weak self] in
-                guard let self, self.model.hover, !self.model.mode.expanded && !self.disarmed else { return }
+                guard let self, self.shown, !self.locked, self.model.settings.expandHover,
+                    self.model.hover, !self.model.mode.expanded, !self.disarmed else { return }
                 self.model.expand()
             }
             hoverWork = task

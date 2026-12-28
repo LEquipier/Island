@@ -63,17 +63,24 @@ enum HostState: Equatable {
     private let sshExecutable: URL
     public var onDisconnect: ((String) -> Void)?
     var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0" }
-    public init(
+    public convenience init(
         root: URL = IslandPaths.root, defaults: UserDefaults = .standard, bundleURL: URL? = nil,
         sink: @escaping IslandSink, cancel: @escaping @Sendable (String) -> Void,
         usage: @escaping @Sendable (IslandEvent) -> Void
     ) {
+        self.init(root: root, defaults: defaults, bundleURL: bundleURL, sshExecutable: URL(fileURLWithPath: "/usr/bin/ssh"),
+                  sink: sink, cancel: cancel, usage: usage)
+    }
+
+    init(root: URL, defaults: UserDefaults, bundleURL: URL?, sshExecutable: URL,
+         sink: @escaping IslandSink, cancel: @escaping @Sendable (String) -> Void,
+         usage: @escaping @Sendable (IslandEvent) -> Void) {
         self.root = root
         self.defaults = defaults
         self.sink = sink
         self.cancel = cancel
         self.usage = usage
-        self.sshExecutable = URL(fileURLWithPath: "/usr/bin/ssh")
+        self.sshExecutable = sshExecutable
         self.bundle = RemoteBundle(
             folder: bundleURL ?? (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("Remote"))
         self.templates = bundle.templates
@@ -135,7 +142,7 @@ enum HostState: Equatable {
             throw RemoteIssue(rt("此连接已存在。", "This connection already exists."))
         }
         if let previous = hosts.first(where: { $0.id == host.id }),
-            previous.configured && previous.fingerprint != host.fingerprint
+            previous.hasRemoteSetup && previous.fingerprint != host.fingerprint
         {
             throw RemoteIssue(rt("修改目标前请先移除原主机的远程设置。", "Remove the previous setup before changing the SSH target."))
         }
@@ -150,6 +157,15 @@ enum HostState: Equatable {
         let data = try await SSHCommand(host, executable: sshExecutable).run(bundle.probeCommand)
         return try bundle.parseProbe(data, host: host)
     }
+    private static func verifySetup(_ response: Data, expected: Int) throws {
+        struct Reply: Decodable { let configured: Int }
+        guard let line = String(decoding: response, as: UTF8.self).split(whereSeparator: \.isNewline).last,
+              let reply = try? JSONDecoder().decode(Reply.self, from: Data(line.utf8)),
+              reply.configured == expected else {
+            throw RemoteIssue(rt("远端配置未能核验。", "Unable to verify the remote setup."))
+        }
+    }
+
     func deploy(_ input: RemoteHost, connectAfter: Bool = true) async throws {
         try validate(input)
         guard !state(input).busy else { throw RemoteIssue(rt("此主机正在配置。", "Host setup is already in progress.")) }
@@ -167,17 +183,17 @@ enum HostState: Equatable {
             guard String(decoding: uploaded, as: UTF8.self).contains("island.remote/1 ") else {
                 throw RemoteIssue(rt("远端助手版本不匹配。", "Incompatible remote helper."))
             }
-            host.configured = true
+            host.configured = false
             host.connected = false
-            host.deployed = version
+            host.setupPending = true
+            host.deployed = ""
             try save(host)
             let response = try await command.run(RemoteBundle.configure, input: data)
-            guard let reply = String(decoding: response, as: UTF8.self).split(whereSeparator: \.isNewline).last,
-                let info = try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
-                (info["configured"] as? Int) == host.selected.count
-            else {
-                throw RemoteIssue(rt("远端配置未能核验。", "Unable to verify the remote setup."))
-            }
+            try Self.verifySetup(response, expected: host.selected.count)
+            host.setupPending = nil
+            host.configured = true
+            host.deployed = version
+            try save(host)
             states[id] = .offline
             if connectAfter { connect(host) }
         } catch {
@@ -191,12 +207,14 @@ enum HostState: Equatable {
         var host = h
         host.connected = false
         do {
-            if h.configured {
+            if h.hasRemoteSetup {
                 states[h.id] = .removing
                 let command = SSHCommand(h, executable: sshExecutable)
-                let _ = try await command.run(RemoteBundle.configure, input: bundle.configuration(h, remove: true))
-                let _ = try await command.run(RemoteBundle.uninstall)
+                let response = try await command.run(RemoteBundle.configure, input: bundle.configuration(h, remove: true))
+                try Self.verifySetup(response, expected: 0)
+                _ = try await command.run(RemoteBundle.uninstall)
                 host.configured = false
+                host.setupPending = nil
                 host.selected = []
                 host.deployed = ""
             }

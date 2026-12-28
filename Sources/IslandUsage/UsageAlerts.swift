@@ -178,6 +178,7 @@ struct SessionNotificationGate {
     private struct Last {
         var phase: IslandPhase
         var warning: GoalWarning?
+        var turn: String?
         var request: String
         var time: Date
         var prompt: String
@@ -197,25 +198,35 @@ struct SessionNotificationGate {
     mutating func next(_ event: IslandEvent, now: Date = Date()) -> SoundEvent? {
         if sessions.count > 512 { sessions = sessions.filter { now.timeIntervalSince($0.value.time) < 3600 } }
         let previous = sessions[event.key]
-        if let previous, previous.time > event.timestamp, event.metadata["reminder"] != "true" { return nil }
+        let turn = event.metadata["turnID"]?.nonempty
+        let changedTurn = turn != nil && previous?.turn != nil && turn != previous?.turn
+        if let previous, previous.time > event.timestamp { return nil }
+        // A delayed reminder is a replay, not a new observation. It must never
+        // change the phase, request or submission history used for deduplication.
+        if event.metadata["reminder"] == "true" {
+            guard !event.initial, event.metadata["silent"] != "true", !changedTurn,
+                  let previous, previous.phase == event.phase,
+                  previous.request == (event.requestID ?? "") else { return nil }
+            if let warning = GoalWarning(event) { return warning.sound }
+            if event.phase == .failed { return .taskError }
+            return event.isAttention ? .idleReminder : .taskComplete
+        }
         let context = event.metadata["contextPercent"].flatMap(Double.init).map { $0 >= 95 } ?? previous?.highContext ?? false
         let request = event.requestID ?? ""
         let prompt = event.prompt.nonempty.map { localID($0) } ?? previous?.prompt ?? ""
         var submissions = (previous?.submissions ?? []).filter { now.timeIntervalSince($0) < 10 }
         let warning = GoalWarning(event)
-        let fresh = previous?.phase != event.phase || previous?.warning != warning ||
+        let fresh = changedTurn || previous?.phase != event.phase || previous?.warning != warning ||
             (event.phase.interactive && previous?.request != request)
         let submitted = event.phase == .working && !event.prompt.isEmpty && (prompt != previous?.prompt || fresh)
-        if submitted { submissions.append(now) }
-        sessions[event.key] = .init(phase: event.phase, warning: warning, request: request, time: event.timestamp, prompt: prompt,
+        if submitted && !event.initial && event.metadata["silent"] != "true"
+            && event.timestamp > now.addingTimeInterval(-120) {
+            submissions.append(now)
+        }
+        sessions[event.key] = .init(phase: event.phase, warning: warning, turn: turn ?? previous?.turn, request: request, time: event.timestamp, prompt: prompt,
                                     highContext: context, submissions: submissions)
         if event.phase == .ended { sessions.removeValue(forKey: event.key); return nil }
         guard !event.initial, event.metadata["silent"] != "true" else { return nil }
-        if event.metadata["reminder"] == "true" {
-            if let warning { return warning.sound }
-            if event.phase == .failed { return .taskError }
-            return event.isAttention ? .idleReminder : .taskComplete
-        }
         guard event.timestamp > now.addingTimeInterval(-120) else { return nil }
         if context && previous?.highContext == false && event.phase.active { return .resourceLimit }
         if submitted { return submissions.count >= 3 ? .userSpam : .taskAcknowledge }
