@@ -1,0 +1,421 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0788E551714974C53D05FEAE /* PhoneSamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49AB5B1841F1C5001559974D /* PhoneSamples.swift */; };
+		1F407CC90BC9D47EB64FAF7D /* IslandPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2904946B883252F8340CCD08 /* IslandPhoneApp.swift */; };
+		26B2ABA6F393D14183CF8B13 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7AED68501EB8A0A7FBFCA93D /* Foundation.framework */; };
+		27BA19CB39A58B2AA60FE11B /* PhoneDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C3E5B74FD22ECC189E77949 /* PhoneDesign.swift */; };
+		334AC3E3FDC5AC3CD387B48B /* IslandCore in Frameworks */ = {isa = PBXBuildFile; productRef = 716912561471F7F17C381FD6 /* IslandCore */; };
+		35B8EF379683686C845FCE5E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8E31862C9C2B5FD836DBAC24 /* Assets.xcassets */; };
+		7E6E83253B1FC0214A9B2242 /* PhoneModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E3AEBCA792B98065DAC275 /* PhoneModel.swift */; };
+		A10E562F95E632BF42A17C20 /* CompanionProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1505F3861CF2F4D3A0254B3D /* CompanionProtocol.swift */; };
+		D2416A21EF2B1343789C3445 /* Connections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61C32DD4F7F25DB3A343ECA /* Connections.swift */; };
+		EB20E75169F7E962A93E10BB /* PairingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9214B78F0147483E69F99BE /* PairingStore.swift */; };
+		FB70BB6F59E12EA1FA9D5476 /* SessionDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9B44C1B06D1C6EB6CF445F /* SessionDetail.swift */; };
+		FE3A6E3968886B87FE9D141E /* PeerTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F8C135C3FFB1EFBD9C91D40 /* PeerTransport.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0C3E5B74FD22ECC189E77949 /* PhoneDesign.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneDesign.swift; sourceTree = "<group>"; };
+		1505F3861CF2F4D3A0254B3D /* CompanionProtocol.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CompanionProtocol.swift; sourceTree = "<group>"; };
+		1A9B44C1B06D1C6EB6CF445F /* SessionDetail.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SessionDetail.swift; sourceTree = "<group>"; };
+		2904946B883252F8340CCD08 /* IslandPhoneApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IslandPhoneApp.swift; sourceTree = "<group>"; };
+		49AB5B1841F1C5001559974D /* PhoneSamples.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneSamples.swift; sourceTree = "<group>"; };
+		4F8C135C3FFB1EFBD9C91D40 /* PeerTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PeerTransport.swift; sourceTree = "<group>"; };
+		77F8D60E39B3BD6569E58303 /* IslandPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IslandPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7AED68501EB8A0A7FBFCA93D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		8E31862C9C2B5FD836DBAC24 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A8E3AEBCA792B98065DAC275 /* PhoneModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneModel.swift; sourceTree = "<group>"; };
+		A9214B78F0147483E69F99BE /* PairingStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PairingStore.swift; sourceTree = "<group>"; };
+		B61C32DD4F7F25DB3A343ECA /* Connections.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Connections.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		406C04A294330F081010B9FB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				26B2ABA6F393D14183CF8B13 /* Foundation.framework in Frameworks */,
+				334AC3E3FDC5AC3CD387B48B /* IslandCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		114014E9D977F18EF64B9133 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				78FF5D0D13A1208925FAD284 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		7890D7FFC20844E6604F94AB /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				1505F3861CF2F4D3A0254B3D /* CompanionProtocol.swift */,
+				A9214B78F0147483E69F99BE /* PairingStore.swift */,
+				4F8C135C3FFB1EFBD9C91D40 /* PeerTransport.swift */,
+			);
+			name = Shared;
+			path = ../Sources/IslandCompanion/Shared;
+			sourceTree = "<group>";
+		};
+		78FF5D0D13A1208925FAD284 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				7AED68501EB8A0A7FBFCA93D /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		8A0DCB9E013D052F55FE67E2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				77F8D60E39B3BD6569E58303 /* IslandPhone.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C5B210C9D02D7814418E77BE /* IslandPhone */ = {
+			isa = PBXGroup;
+			children = (
+				B61C32DD4F7F25DB3A343ECA /* Connections.swift */,
+				2904946B883252F8340CCD08 /* IslandPhoneApp.swift */,
+				0C3E5B74FD22ECC189E77949 /* PhoneDesign.swift */,
+				A8E3AEBCA792B98065DAC275 /* PhoneModel.swift */,
+				49AB5B1841F1C5001559974D /* PhoneSamples.swift */,
+				1A9B44C1B06D1C6EB6CF445F /* SessionDetail.swift */,
+				8E31862C9C2B5FD836DBAC24 /* Assets.xcassets */,
+			);
+			name = IslandPhone;
+			path = IslandPhone;
+			sourceTree = "<group>";
+		};
+		CC5D20F7141FB75C3C58F5DF = {
+			isa = PBXGroup;
+			children = (
+				8A0DCB9E013D052F55FE67E2 /* Products */,
+				114014E9D977F18EF64B9133 /* Frameworks */,
+				C5B210C9D02D7814418E77BE /* IslandPhone */,
+				7890D7FFC20844E6604F94AB /* Shared */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F0666A093AFA53F308648BBB /* IslandPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C2986F0066C7900779E515FE /* Build configuration list for PBXNativeTarget "IslandPhone" */;
+			buildPhases = (
+				874F07C179D83CD41A48A0C7 /* Sources */,
+				406C04A294330F081010B9FB /* Frameworks */,
+				B2E09919F5DD4F8637DCE288 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = IslandPhone;
+			packageProductDependencies = (
+				716912561471F7F17C381FD6 /* IslandCore */,
+			);
+			productName = IslandPhone;
+			productReference = 77F8D60E39B3BD6569E58303 /* IslandPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B3B156EB42A8F6DDB82E1A62 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+			};
+			buildConfigurationList = 2D472B951AA5FB180C293517 /* Build configuration list for PBXProject "IslandPhone" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				"zh-Hant",
+				Base,
+			);
+			mainGroup = CC5D20F7141FB75C3C58F5DF;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				FE7759B846F0D38289C3B75B /* XCLocalSwiftPackageReference ".." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 8A0DCB9E013D052F55FE67E2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F0666A093AFA53F308648BBB /* IslandPhone */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B2E09919F5DD4F8637DCE288 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				35B8EF379683686C845FCE5E /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		874F07C179D83CD41A48A0C7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D2416A21EF2B1343789C3445 /* Connections.swift in Sources */,
+				1F407CC90BC9D47EB64FAF7D /* IslandPhoneApp.swift in Sources */,
+				27BA19CB39A58B2AA60FE11B /* PhoneDesign.swift in Sources */,
+				7E6E83253B1FC0214A9B2242 /* PhoneModel.swift in Sources */,
+				0788E551714974C53D05FEAE /* PhoneSamples.swift in Sources */,
+				FB70BB6F59E12EA1FA9D5476 /* SessionDetail.swift in Sources */,
+				A10E562F95E632BF42A17C20 /* CompanionProtocol.swift in Sources */,
+				EB20E75169F7E962A93E10BB /* PairingStore.swift in Sources */,
+				FE3A6E3968886B87FE9D141E /* PeerTransport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		72206A8F4031260EAE23B5FA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 9;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Island;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the one-time pairing code shown on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect directly to your paired Mac to view agent sessions and send confirmed replies.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.2.3;
+				PRODUCT_BUNDLE_IDENTIFIER = local.island.phone;
+				PRODUCT_NAME = IslandPhone;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		7EE15507CA54CABF39124546 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 9;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Island;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the one-time pairing code shown on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect directly to your paired Mac to view agent sessions and send confirmed replies.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.2.3;
+				PRODUCT_BUNDLE_IDENTIFIER = local.island.phone;
+				PRODUCT_NAME = IslandPhone;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		9A8C5752D9A1C9CE2D5D0641 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		FF77D3E35D731C0BA3570FEE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2D472B951AA5FB180C293517 /* Build configuration list for PBXProject "IslandPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF77D3E35D731C0BA3570FEE /* Debug */,
+				9A8C5752D9A1C9CE2D5D0641 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C2986F0066C7900779E515FE /* Build configuration list for PBXNativeTarget "IslandPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				72206A8F4031260EAE23B5FA /* Release */,
+				7EE15507CA54CABF39124546 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		FE7759B846F0D38289C3B75B /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		716912561471F7F17C381FD6 /* IslandCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FE7759B846F0D38289C3B75B /* XCLocalSwiftPackageReference ".." */;
+			productName = IslandCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B3B156EB42A8F6DDB82E1A62 /* Project object */;
+}
