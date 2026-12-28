@@ -42,7 +42,8 @@ extension NSScreen {
     private var hoverBounds = CGRect.zero
     private var disarmed = false
     private var screen: NSScreen?
-    private var foregroundFullscreen = false
+    private var displayFullscreen = false
+    private var spaceSettled: DispatchWorkItem?
     private var sessionLocked = false
     private var screenAsleep = false
     private var locked: Bool { sessionLocked || screenAsleep }
@@ -120,7 +121,9 @@ extension NSScreen {
             }
             listen(to: NSApplication.didChangeScreenParametersNotification)
             let workspace = NSWorkspace.shared.notificationCenter
-            listen(to: NSWorkspace.activeSpaceDidChangeNotification, in: workspace)
+            listen(to: NSWorkspace.activeSpaceDidChangeNotification, in: workspace) { [weak self] in
+                self?.spaceChanged()
+            }
             listen(to: NSWorkspace.didActivateApplicationNotification, in: workspace)
             listen(to: NSWorkspace.didLaunchApplicationNotification, in: workspace)
             listen(to: NSWorkspace.didTerminateApplicationNotification, in: workspace)
@@ -176,7 +179,19 @@ extension NSScreen {
             self?.updatePlacement()
         }
     }
+    private func spaceChanged() {
+        queuePlacement()
+        // WindowServer can still report the outgoing Space during the transition.
+        // Reconcile once after it settles, without polling the window list when idle.
+        spaceSettled?.cancel()
+        guard model.settings.hideFullScreen else { return }
+        let work = DispatchWorkItem { [weak self] in self?.updatePlacement() }
+        spaceSettled = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: work)
+    }
     func stop() {
+        spaceSettled?.cancel()
+        spaceSettled = nil
         for (center, token) in observations { center.removeObserver(token) }
         observations.removeAll()
         if let globalEvent {
@@ -249,25 +264,43 @@ extension NSScreen {
         if !transitioning { presented = model.mode.expanded ? 1 : 0 }
         resizeWindow(expanded: model.mode.expanded || transitioning)
         updateHitBounds()
-        foregroundFullscreen = s.hideFullScreen && Self.isFullscreen(display)
+        displayFullscreen = s.hideFullScreen && Self.isFullscreen(display)
         updateVisibility()
         keys.sync()
         hitTest(NSEvent.mouseLocation)
     }
+    static func coversDisplay(_ window: CGRect, frame: CGRect, safeTop: CGFloat, menuHeight: CGFloat,
+                              nativeFullscreen: Bool) -> Bool {
+        // Both rectangles use WindowServer coordinates (origin at the top left).
+        guard abs(window.minX - frame.minX) < 2, abs(window.maxX - frame.maxX) < 2,
+              abs(window.maxY - frame.maxY) < 2 else { return false }
+        let gap = window.minY - frame.minY
+        if abs(gap) < 2 { return true }
+        // Native full screen can leave the camera strip exposed. The menu bar
+        // boundary can be one point below the physical safe area.
+        if safeTop > 0, abs(gap - safeTop) < 2, window.maxY >= frame.maxY { return true }
+        return nativeFullscreen && menuHeight > 0 && abs(gap - menuHeight) < 2
+    }
     static func isFullscreen(_ display: NSScreen) -> Bool {
-        guard let active = NSWorkspace.shared.frontmostApplication, active.bundleIdentifier != "com.apple.finder",
-            let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]]
-        else { return false }
-        let frame = display.frame
-        let top = (NSScreen.screens.first?.frame.maxY ?? frame.maxY) - frame.maxY
+        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] else { return false }
+        var frame = display.frame
+        frame.origin.y = (NSScreen.screens.first?.frame.maxY ?? frame.maxY) - frame.maxY
+        let safeTop = display.safeAreaInsets.top
+        let menuHeight = display.frame.maxY - display.visibleFrame.maxY
+        let native = NSApp.currentSystemPresentationOptions.contains(.fullScreen)
+        let activePID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // A full-screen Space can stay visible on this display while another
+        // display has keyboard focus. Only match windows on the panel's screen.
         return info.contains { item in
-            guard item[kCGWindowOwnerPID as String] as? Int == Int(active.processIdentifier),
-                item[kCGWindowLayer as String] as? Int == 0,
+            guard item[kCGWindowLayer as String] as? Int == 0,
+                let pid = item[kCGWindowOwnerPID as String] as? Int32, pid != getpid(),
+                (item[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0,
                 let rect = item[kCGWindowBounds as String] as? [String: CGFloat],
                 let w = rect["Width"], let h = rect["Height"], let x = rect["X"], let y = rect["Y"]
             else { return false }
-            return abs(x - frame.minX) < 2 && abs(y - top) < 2 && w >= frame.width - 2 && h >= frame.height - 2
+            return coversDisplay(CGRect(x: x, y: y, width: w, height: h), frame: frame, safeTop: safeTop,
+                                 menuHeight: menuHeight, nativeFullscreen: native && pid == activePID)
         }
     }
     func activityChanged() {
@@ -301,7 +334,7 @@ extension NSScreen {
     }
     private func updateVisibility() {
         let visible =
-            model.settings.enabled && !locked && (!foregroundFullscreen || model.mode == .switcher)
+            model.settings.enabled && !locked && (!displayFullscreen || model.mode == .switcher)
             && ((model.settings.showIsland && !model.hiddenIdle) || model.mode.expanded)
         if visible != shown {
             shown = visible
