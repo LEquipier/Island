@@ -5,6 +5,7 @@ import hashlib
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -84,7 +85,7 @@ with tempfile.TemporaryDirectory(dir=dest, prefix=".distribution.") as temporary
             if f.resolve() != repo / f or not f.is_file():
                 raise ValueError(f"Invalid source path: {f}")
             body = f.read_bytes()
-            if (str(Path.home()) + "/").encode() in body or b"@gmail.com" in body:
+            if (str(Path.home()) + "/").encode() in body or re.search(rb"[\w.+-]+@(?:gmail|icloud)\.com\b", body, re.I):
                 raise ValueError(f"Personal data in {f}")
             z.write(f, "Island/" + f.as_posix())
     with zipfile.ZipFile(source) as z:
