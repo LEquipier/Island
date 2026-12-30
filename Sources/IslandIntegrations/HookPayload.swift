@@ -90,6 +90,10 @@ public struct HookPayload: Sendable {
             if !value.isEmpty { info[key] = HookText.redact(HookText.clean(value, max: 200)) }
         }
 
+        if source == "codex" {
+            let role = fields.text("agent_role", "agentRole")
+            if role == "memory_consolidation" || role == "memory_writer" { info["role"] = role }
+        }
         let original = fields.text("original_event_name")
         let input = fields.dict("tool_input", "tool_args", "arguments", "params", "input")
         let tool = HookText.clean(fields.text("tool_name", "tool", "function_name", "mcp_tool_name").nonempty

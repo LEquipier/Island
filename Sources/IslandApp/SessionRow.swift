@@ -160,7 +160,7 @@ struct SessionRow: View, Equatable {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 0) {
-            PixelPet(phase: e.phase, tool: e.activityTool, animated: model.allowsMotion, scale: min(1.45, size / 9.2))
+            PixelPet(phase: e.phase, tool: e.activityTool, provider: e.providerPet, animated: model.allowsMotion, scale: min(1.45, size / 9.2))
                 .frame(width: contentInset, alignment: .leading)
             VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 5) {

@@ -110,12 +110,37 @@ public enum SilencePreset: String, CaseIterable, Codable, Sendable {
         case .craftTitle: return "Generate a short title for this conversation"
         }
     }
+    private static func memoryDirectory(_ path: String) -> Bool {
+        guard path.contains("/memories") else { return false }
+        for directory in ["/.codex/memories", "/.codex/memories_v2"] {
+            if path.hasSuffix(directory) || path.contains(directory + "/") { return true }
+        }
+        // Orca's managed profiles have a separate CODEX_HOME, without ".codex".
+        guard let range = path.range(of: "/Library/Application Support/orca/codex-accounts/") else { return false }
+        let parts = path[range.upperBound...].split(separator: "/", maxSplits: 3)
+        return parts.count >= 3 && UUID(uuidString: String(parts[0])) != nil && parts[1] == "home"
+            && (parts[2] == "memories" || parts[2] == "memories_v2")
+    }
+
+    private static func consolidationPrompt(_ text: String) -> Bool {
+        let prefix = "consolidate the supplied rollout summaries into "
+        guard text.hasPrefix(prefix) else { return false }
+        let destination = text.dropFirst(prefix.count)
+        return destination.hasPrefix("`memory_summary.md`") || destination.hasPrefix("memory_summary.md ")
+            || destination == "memory_summary.md"
+    }
+
     public func matches(_ s: IslandSession) -> Bool {
         let role = s.event.metadata["role"] ?? ""
         let text = s.filterPrefix
         switch self {
         case .codexMemory:
-            return s.event.agent == "codex" && (s.event.cwd.contains(example + "/") || s.event.cwd.hasSuffix(example))
+            return s.event.agent == "codex" && Self.memoryDirectory(s.event.cwd)
+        case .memoryPrompt:
+            if text.hasPrefix(example.lowercased()) { return true }
+            guard s.event.agent == "codex" else { return false }
+            if Self.consolidationPrompt(text) { return true }
+            return text.isEmpty && Self.consolidationPrompt(s.event.title.prefix(160).lowercased())
         case .background:
             return s.event.agent == "codex" && ["review", "memory_consolidation", "memory_writer"].contains(role)
         case .chronicle:

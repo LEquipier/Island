@@ -508,7 +508,8 @@ enum KeyTarget: Hashable {
             snoozes.removeValue(forKey: event.key)?.cancel()
             lastNotifications.removeValue(forKey: event.key)
         }
-        if event.phase.active || event.isAttention || !event.initial { lastActivity = Date() }
+        // Filtered housekeeping events must not wake an idle panel.
+        if session != nil && (event.phase.active || event.isAttention || !event.initial) { lastActivity = Date() }
         refresh()
         if let old = wasPending,
             !coordinator.board.sessions.values.contains(where: { $0.pending.contains(where: { $0.requestID == old }) }),

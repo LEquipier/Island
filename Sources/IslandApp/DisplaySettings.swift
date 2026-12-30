@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DisplaySettings: View {
     @ObservedObject var model: IslandModel
+    @State private var previewPets = false
     private var s: IslandSettings { model.settings }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var compactPreview: some View {
@@ -11,7 +12,7 @@ struct DisplaySettings: View {
         let contour = IslandContour(attached: model.geometry.isNotched, shoulder: model.geometry.topRadius, radius: 12)
         return GeometryReader { proxy in
             HStack(spacing: 4) {
-                PixelPet(phase: model.leadingTask?.phase ?? .idle, tool: model.leadingTask?.current.activityTool ?? "", animated: model.allowsMotion)
+                PixelPet(phase: model.leadingTask?.phase ?? .idle, tool: model.leadingTask?.current.activityTool ?? "", provider: model.leadingTask?.current.providerPet ?? .island, animated: model.allowsMotion)
                 if !s.compact {
                     Text(model.leadingTask?.current.status ?? tr("等待中", "Idle"))
                         .font(.system(size: 10, weight: .semibold)).lineLimit(1)
@@ -55,6 +56,12 @@ struct DisplaySettings: View {
                 styleChoice(true, tr("简洁", "Clean"), tr("给菜单栏图标让路", "More room for menu items"))
                 styleChoice(false, tr("详细", "Detailed"), tr("会话标题和状态一目了然", "See the session and status"))
             }.padding(.vertical, 10)
+            Divider()
+            PreferenceRow(tr("像素角色", "Pixel characters"),
+                          tr("按模型自动匹配，未知模型跟随工具。", "Follows the model, then the tool when unknown.")) {
+                Button(tr("预览动效", "Preview motion")) { previewPets = true }
+                    .popover(isPresented: $previewPets) { ProviderPetGallery() }
+            }
             Divider()
             SwitchRow(
                 tr("收起时显示用量", "Show usage when collapsed"),
@@ -368,5 +375,45 @@ struct KeySettings: View {
             .background(.primary.opacity(0.06), in: Capsule())
             .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
             .disabled(!model.settings.shortcuts)
+    }
+}
+
+/// Only animate the eight visible examples, and only while the popover is open.
+struct ProviderPetGallery: View {
+    @State private var page = 0
+    @State private var activity = 0
+    private let providers = ProviderPet.allCases.filter { $0 != .island }
+    private var pages: Int { (providers.count + 7) / 8 }
+    private var tool: String { activity == 1 ? "Edit" : activity == 2 ? "Bash" : "" }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Text(tr("像素角色", "Pixel characters")).font(.headline)
+                Spacer()
+                Button { page = (page + pages - 1) % pages } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel(tr("上一页", "Previous page"))
+                Text("\(page + 1) / \(pages)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Button { page = (page + 1) % pages } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel(tr("下一页", "Next page"))
+            }.buttonStyle(.borderless)
+            Picker(tr("状态", "Status"), selection: $activity) {
+                Text(tr("思考", "Thinking")).tag(0)
+                Text(tr("写入", "Writing")).tag(1)
+                Text(tr("执行", "Running")).tag(2)
+                Text(tr("审批", "Approval")).tag(3)
+            }.labelsHidden().pickerStyle(.segmented)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 18) {
+                ForEach(providers.dropFirst(page * 8).prefix(8), id: \.self) { provider in
+                    VStack(spacing: 10) {
+                        PixelPet(phase: activity == 3 ? .approval : .working, tool: tool, provider: provider, scale: 1.6)
+                        Text(provider.rawValue).font(.system(size: 11, weight: .medium))
+                            .lineLimit(1).minimumScaleFactor(0.82)
+                    }.frame(maxWidth: .infinity).foregroundStyle(.white)
+                }
+            }
+            .padding(.vertical, 17)
+            .background(Color(white: 0.04), in: RoundedRectangle(cornerRadius: 12))
+        }.padding(16).frame(width: 384)
     }
 }

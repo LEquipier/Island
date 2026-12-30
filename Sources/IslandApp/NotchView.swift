@@ -109,6 +109,7 @@ struct SurfaceSignature: Equatable {
     let language: String
     let phase: IslandPhase
     let tool: String
+    let providerPet: ProviderPet
     let activityTool: String
     let signal: CompactSignal
     let count, attention: Int
@@ -135,6 +136,7 @@ struct SurfaceSignature: Equatable {
         attention = m.attentionCount
         phase = m.leadingTask?.phase ?? .idle
         tool = m.leadingTask?.current.status ?? ""
+        providerPet = m.leadingTask?.current.providerPet ?? .island
         activityTool = m.leadingTask?.current.activityTool ?? ""
         signal = m.compactSignal
     }
@@ -248,7 +250,7 @@ private struct CompactPanel: View {
         } label: {
             HStack(spacing: 0) {
                 HStack(spacing: 4) {
-                    PixelPet(phase: phase, tool: signature.activityTool, animated: model.allowsMotion, scale: g.isNotched ? 1 : 0.85)
+                    PixelPet(phase: phase, tool: signature.activityTool, provider: signature.providerPet, animated: model.allowsMotion, scale: g.isNotched ? 1 : 0.85)
                         .frame(width: model.settings.compact ? 28 : 31)
                     if !model.settings.compact {
                         Text(item?.current.status ?? tr("等待中", "Idle"))
@@ -371,7 +373,7 @@ private struct ExpandedPanel: View {
                             model.collapse()
                         } label: {
                             HStack(spacing: 5) {
-                                PixelPet(phase: model.leadingTask?.phase ?? .idle, tool: model.leadingTask?.current.activityTool ?? "", animated: false, scale: 0.72)
+                                PixelPet(phase: model.leadingTask?.phase ?? .idle, provider: model.leadingTask?.current.providerPet ?? .island, animated: false, scale: 0.72)
                                 Text(tr("\(model.activeCount) 个会话", "\(model.activeCount) sessions")).font(
                                     .system(size: 10.5, weight: .medium))
                             }.foregroundStyle(.white.opacity(0.74))

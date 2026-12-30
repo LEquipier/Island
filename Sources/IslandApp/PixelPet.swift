@@ -77,39 +77,33 @@ enum PetActivity: CaseIterable {
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         ctx.scaleBy(x: ratio, y: ratio)
-        let body: [UInt8]
         let mark: [UInt8]
         let color: CGColor
         var lift: CGFloat = 0
         var columns = 4
         switch activity {
         case .thinking:
-            // Three dots rise in a small wave while the pet blinks.
-            body = [0b010010, frame == 6 ? 0b111111 : 0b101101, 0b111111, 0b011110]
+            // Three dots rise in a small wave.
             columns = 5
             let raised: UInt8 = [0, 16, 20, 4, 5, 1, 0, 0][frame]
             mark = [raised, 21 ^ raised]
             color = CGColor(red: 0.40, green: 0.73, blue: 1, alpha: 1)
         case .writing:
-            // Alternate the feet and type three lines of code.
-            body = [0b010010, 0b101101, 0b111111, frame % 2 == 0 ? 0b110010 : 0b010011]
+            // Type three lines of code.
             mark = [[15, 0, 14, 0, 12], [8, 0, 0, 0, 0], [15, 0, 0, 0, 0],
                     [15, 0, 8, 0, 0], [15, 0, 14, 0, 0], [15, 0, 14, 0, 8]][frame]
             color = CGColor(red: 0.73, green: 0.58, blue: 1, alpha: 1)
         case .command:
-            body = [0b010010, 0b101101, 0b111111, 0b110011]
             columns = 5
             let shift = [0, 1, 1, 0, 0, 0][frame]
             mark = [16 >> shift, 8 >> shift, 4 >> shift, 8 >> shift, (16 >> shift) | (frame < 3 ? 3 : 0)]
             color = CGColor(red: 0.23, green: 0.90, blue: 0.84, alpha: 1)
         case .approval:
-            body = [0b010010, 0b101101, 0b111111, 0b110011]
             columns = 5
             mark = [31, frame < 2 ? 14 : 10, 4, frame < 2 ? 10 : 14, 31]
             lift = [0, 0.5, 1.5, 1.5, 0.5, 0][frame]
             color = CGColor(red: 1, green: 0.65, blue: 0.18, alpha: 1)
         case .working:
-            body = [0b010010, 0b101101, 0b111111, frame < 3 ? 0b110011 : 0b011110]
             mark =
                 [
                     [0b0110, 0b1111, 0b1111, 0b0110],
@@ -121,16 +115,13 @@ enum PetActivity: CaseIterable {
                 ][frame]
             color = CGColor(red: 0.30, green: 0.61, blue: 1, alpha: 1)
         case .waiting:
-            body = [0b010010, 0b101101, 0b111111, 0b110011]
             mark = [0b0110, 0b1001, 0b0001, 0b0010, 0, 0b0010]
             lift = [0, 0.6, 1.25, 0.55][frame]
             color = CGColor(red: 1, green: 0.565, blue: 0.20, alpha: 1)
         case .failed:
-            body = [0b010010, 0b101101, 0b111111, 0b100001]
             mark = [0b0110, 0b0110, 0b0110, 0, 0b0110]
             color = CGColor(red: 1, green: 0.38, blue: 0.34, alpha: 1)
         default:
-            body = [0b010010, 0b101101, 0b111111, 0b011011]
             columns = 5
             mark = activity == .completed ? [1, 2, 20, 8] : []
             color =
@@ -151,7 +142,6 @@ enum PetActivity: CaseIterable {
                 }
             }
         }
-        pixels(body, columns: 6, start: 0.75)
         pixels(mark, columns: columns, start: 20.25, lift: lift)
         ctx.saveGState()
         ctx.setFillColor(color)
@@ -166,68 +156,87 @@ enum PetActivity: CaseIterable {
     }
 }
 
-/// This view never participates in hit testing. A phase transition changes
-/// the existing sprite without restarting neighboring avatars.
+/// Separate layers allow a tool change without restarting the character.
 private final class PetLayerView: NSView {
-    private let sprite = CALayer()
+    private let pet = CALayer()
+    private let mark = CALayer()
     private var current: PetActivity?
-    private var motion = false
+    private var provider: ProviderPet?
     private var multiplier: CGFloat = 1
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        sprite.contentsGravity = .resize
-        sprite.magnificationFilter = .nearest
-        sprite.minificationFilter = .linear
+        for sprite in [pet, mark] {
+            sprite.contentsGravity = .resize
+            sprite.magnificationFilter = .nearest
+            sprite.minificationFilter = .linear
+            layer?.addSublayer(sprite)
+        }
         layer?.masksToBounds = false
-        layer?.addSublayer(sprite)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
     override func layout() {
         super.layout()
         let inset = PetArtwork.pad * multiplier
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        sprite.frame = bounds.insetBy(dx: -inset, dy: -inset)
+        mark.frame = bounds.insetBy(dx: -inset, dy: -inset)
+        let side = 20 * multiplier
+        pet.frame = CGRect(x: bounds.midX - (PetArtwork.size.width / 2 + 1) * multiplier,
+                           y: bounds.midY - side / 2, width: side, height: side)
         CATransaction.commit()
     }
-    func set(activity: PetActivity, moving: Bool, scale: CGFloat) {
+
+    private func play(_ frames: [CGImage], on sprite: CALayer, seconds: Double) {
+        sprite.removeAnimation(forKey: "island.motion")
+        sprite.contents = frames.first
+        guard frames.count > 1 else { return }
+        let animation = CAKeyframeAnimation(keyPath: "contents")
+        animation.calculationMode = .discrete
+        animation.values = frames
+        animation.duration = seconds
+        animation.repeatCount = .infinity
+        sprite.add(animation, forKey: "island.motion")
+    }
+
+    func set(provider next: ProviderPet, activity: PetActivity, scale: CGFloat) {
         if multiplier != scale {
             multiplier = scale
             needsLayout = true
         }
-        guard current != activity || motion != moving else { return }
-        current = activity
-        motion = moving
-        let frames = PetArtwork.frames(for: activity)
+        guard provider != next || current != activity else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        sprite.removeAnimation(forKey: "island.motion")
-        sprite.contents = frames.first
-        if moving && frames.count > 1 {
-            let animation = CAKeyframeAnimation(keyPath: "contents")
-            animation.calculationMode = .discrete
-            animation.values = frames
-            animation.duration = activity.timing.seconds
-            animation.repeatCount = .infinity
-            animation.beginTime = 0
-            sprite.add(animation, forKey: "island.motion")
+        if provider != next {
+            provider = next
+            play(ProviderArtwork.frames(next), on: pet, seconds: next.period)
+        }
+        if current != activity {
+            current = activity
+            play(PetArtwork.frames(for: activity), on: mark, seconds: activity.timing.seconds)
         }
         CATransaction.commit()
     }
 }
+
 private struct PetSprite: NSViewRepresentable {
+    let provider: ProviderPet
     let activity: PetActivity
     let scale: CGFloat
     func makeNSView(context: Context) -> PetLayerView { PetLayerView(frame: .zero) }
-    func updateNSView(_ view: PetLayerView, context: Context) { view.set(activity: activity, moving: true, scale: scale) }
+    func updateNSView(_ view: PetLayerView, context: Context) {
+        view.set(provider: provider, activity: activity, scale: scale)
+    }
 }
 
 struct PixelPet: View {
     var phase: IslandPhase
     var tool = ""
+    var provider: ProviderPet = .island
     var animated = true
     var scale: CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -237,14 +246,23 @@ struct PixelPet: View {
         let inset = PetArtwork.pad * 2
         Group {
             if animated && !reduce && (phase.active || phase.interactive || phase == .waiting) {
-                PetSprite(activity: activity, scale: scale)
-            } else if let still = PetArtwork.frames(for: activity).first {
-                Image(decorative: still, scale: 4).resizable().interpolation(.high)
-                    .frame(width: (size.width + inset) * scale, height: (size.height + inset) * scale)
+                PetSprite(provider: provider, activity: activity, scale: scale)
+            } else {
+                ZStack {
+                    if let body = ProviderArtwork.frames(provider).first {
+                        Image(decorative: body, scale: 4).resizable().interpolation(.high)
+                            .frame(width: 20 * scale, height: 20 * scale)
+                            .offset(x: (9 - size.width / 2) * scale)
+                    }
+                    if let still = PetArtwork.frames(for: activity).first {
+                        Image(decorative: still, scale: 4).resizable().interpolation(.high)
+                            .frame(width: (size.width + inset) * scale, height: (size.height + inset) * scale)
+                    }
+                }
             }
         }
         .frame(width: size.width * scale, height: size.height * scale)
         .allowsHitTesting(false)
-        .accessibilityLabel(phase.action)
+        .accessibilityLabel(provider.rawValue + " · " + phase.action)
     }
 }
